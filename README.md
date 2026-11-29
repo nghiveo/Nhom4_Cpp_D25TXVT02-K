@@ -4,7 +4,7 @@ Bộ khung (skeleton) bài tập lớn cho **Nhóm 4 – D25TXVT02-K** (6 thành
 
 - Repository: https://github.com/nghiveo/Nhom4_Cpp_D25TXVT02-K.git
 - Nhánh tích hợp: **`dev`**. Mọi thay đổi vào `dev` qua Pull Request, không push thẳng.
-- Tài liệu phân tích & phân công chi tiết: file Word `Phan_cong_cong_viec_Topic3.docx`.
+- Tài liệu phân tích & phân công chi tiết (Google Docs): [Phan_cong_cong_viec_Topic3](https://docs.google.com/document/d/1ZBAUTKl1wLrfhxpCzdwUmM7k1zW0DeOY/edit?usp=sharing&ouid=105517373607779040670&rtpof=true&sd=true)
 
 **Bộ khung đã xóa:**
 - toàn bộ logic trong các hàm;
