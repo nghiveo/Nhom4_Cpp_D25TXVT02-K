@@ -1,0 +1,22 @@
+# Gemini API key & settings - KHÔNG commit / never commit (contains your API key)
+data/gemini_config.json
+
+# File sinh ra khi chạy chương trình (mỗi máy khác nhau -> gây conflict nếu commit)
+data/vocabulary_export.csv
+data/backups/
+data/sources/
+*.tmp
+*.old
+*.bak
+
+# File biên dịch
+*.o
+*.exe
+
+# Thư mục thử nghiệm cá nhân (viết hàm main test riêng ở đây, không commit)
+scratch/
+
+# Cấu hình IDE cá nhân
+.vscode/
+.idea/
+.claude/

@@ -1,0 +1,6 @@
+# Chuẩn hóa xuống dòng để Windows/macOS/Linux không tạo "conflict giả" do CRLF/LF
+* text=auto eol=lf
+*.bat text eol=crlf
+*.txt text eol=lf
+*.exe binary
+*.zip binary

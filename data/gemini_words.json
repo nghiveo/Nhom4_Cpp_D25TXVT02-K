@@ -1,0 +1,150 @@
+{
+  "app": "Interactive Multi-Language Vocabulary System",
+  "description": "Từ vựng tra cứu qua Google Gemini API khi không có trong kho dữ liệu cục bộ (tự động lưu) / Words looked up via the Google Gemini API because they were missing from the local dictionary (saved automatically)",
+  "format_version": 1,
+  "updated_at": "2026-11-20T13:09:16Z",
+  "word_count": 6,
+  "words": [
+    {
+      "type": "GENERAL",
+      "english": "doomscrolling",
+      "vietnamese": "hành vi lướt mạng đọc tin xấu; sự chìm đắm trong tin tức tiêu cực",
+      "pronunciation": "/ˈduːmˌskroʊ.lɪŋ/",
+      "part_of_speech": "Noun",
+      "antonym": "",
+      "example": "He spent hours doomscrolling through the news about the pandemic.",
+      "example_vi": "Anh ấy dành hàng giờ để lướt mạng đọc các tin tức tiêu cực về đại dịch.",
+      "synonyms": [
+        "doomsurfing"
+      ],
+      "leitner_box": 1,
+      "correct": 0,
+      "attempts": 0,
+      "lookup": {
+        "query": "doomscrolling",
+        "direction": "EN->VI",
+        "model": "gemini-3.5-flash-lite",
+        "created_at": "2026-11-16T13:21:17Z"
+      }
+    },
+    {
+      "type": "GENERAL",
+      "english": "bubble tea",
+      "vietnamese": "trà sữa trân châu",
+      "pronunciation": "/ˈbʌb.əl tiː/",
+      "part_of_speech": "Noun",
+      "antonym": "",
+      "example": "She ordered a large bubble tea with extra pearls.",
+      "example_vi": "Cô ấy gọi một cốc trà sữa trân châu lớn với nhiều trân châu.",
+      "synonyms": [
+        "boba tea",
+        "pearl milk tea"
+      ],
+      "leitner_box": 1,
+      "correct": 0,
+      "attempts": 0,
+      "lookup": {
+        "query": "trà sữa trân châu",
+        "direction": "VI->EN",
+        "model": "gemini-3.5-flash-lite",
+        "created_at": "2026-11-16T13:21:20Z"
+      }
+    },
+    {
+      "type": "GENERAL",
+      "english": "photobomb",
+      "vietnamese": "phá ảnh; chụp phá ảnh",
+      "pronunciation": "/ˈfəʊ.təʊ.bɒm/",
+      "part_of_speech": "verb",
+      "antonym": "",
+      "example": "Someone photobombed our family picture by making a funny face in the background.",
+      "example_vi": "Ai đó đã phá bức ảnh gia đình chúng tôi bằng cách làm mặt xấu ở phía sau.",
+      "synonyms": [
+        "ruin a photo"
+      ],
+      "leitner_box": 1,
+      "correct": 0,
+      "attempts": 0,
+      "lookup": {
+        "query": "photobomb",
+        "direction": "EN->VI",
+        "model": "gemini-3.5-flash-lite",
+        "created_at": "2026-11-16T13:44:24Z"
+      }
+    },
+    {
+      "type": "GENERAL",
+      "english": "upskill",
+      "vietnamese": "nâng cao kỹ năng; bồi dưỡng nghiệp vụ",
+      "pronunciation": "/ˌʌpˈskɪl/",
+      "part_of_speech": "Verb",
+      "antonym": "",
+      "example": "The company offers training programs to help employees upskill.",
+      "example_vi": "Công ty cung cấp các chương trình đào tạo để giúp nhân viên nâng cao kỹ năng.",
+      "synonyms": [
+        "reskill",
+        "train",
+        "improve"
+      ],
+      "leitner_box": 1,
+      "correct": 0,
+      "attempts": 0,
+      "lookup": {
+        "query": "upskill",
+        "direction": "EN->VI",
+        "model": "gemini-3.5-flash-lite",
+        "created_at": "2026-11-16T13:44:30Z"
+      }
+    },
+    {
+      "type": "GENERAL",
+      "english": "staycation",
+      "vietnamese": "kỳ nghỉ tại nhà; kỳ nghỉ ở địa phương",
+      "pronunciation": "/ˈsteɪˌkeɪ.ʃən/",
+      "part_of_speech": "Noun",
+      "antonym": "vacation",
+      "example": "We decided to have a staycation this summer and explore our own city.",
+      "example_vi": "Chúng tôi quyết định có một kỳ nghỉ tại nhà vào mùa hè này và khám phá chính thành phố của mình.",
+      "synonyms": [
+        "home holiday",
+        "stay-at-home vacation"
+      ],
+      "leitner_box": 1,
+      "correct": 0,
+      "attempts": 0,
+      "lookup": {
+        "query": "staycation",
+        "direction": "EN->VI",
+        "model": "gemini-3.5-flash-lite",
+        "created_at": "2026-11-16T14:06:23Z"
+      }
+    },
+    {
+      "type": "GENERAL",
+      "english": "mansplain",
+      "vietnamese": "giải thích trịch thượng; ra vẻ ta đây khi giảng giải cho phụ nữ",
+      "pronunciation": "/ˈmæn.spleɪn/",
+      "part_of_speech": "Verb",
+      "antonym": "",
+      "example": "He tried to mansplain my own profession to me.",
+      "example_vi": "Anh ta cố gắng giải thích trịch thượng về chính nghề nghiệp của tôi cho tôi nghe.",
+      "synonyms": [
+        "condescend",
+        "patronize"
+      ],
+      "leitner_box": 1,
+      "correct": 0,
+      "attempts": 0,
+      "lookup": {
+        "query": "mansplain",
+        "direction": "EN->VI",
+        "model": "gemini-3.5-flash-lite",
+        "created_at": "2026-11-16T14:06:36Z"
+      }
+    }
+  ],
+  "aliases": {
+    "classmates": "classmate",
+    "trà sữa trân châu": "bubble tea"
+  }
+}
