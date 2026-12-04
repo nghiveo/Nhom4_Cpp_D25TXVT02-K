@@ -16,8 +16,7 @@
 
 // Giá trị JSON tối giản (không cần thư viện ngoài) / Minimal self-contained JSON DOM.
 // Object keys keep insertion order so saved files stay readable and stable between runs.
-class JsonValue {
-public:
+
     // Loại giá trị JSON (đã cho sẵn - dùng chung, KHÔNG sửa).
     enum class Type { Null, Boolean, Number, String, Array, Object };
 
@@ -42,12 +41,33 @@ public:
     //     JsonValue(const std::string& value);
     //   (Copy constructor / operator= dùng bản mặc định do trình biên dịch sinh - không cần viết.)
     // ========================================================================
+class JsonValue {
+public:
+    // Loại giá trị JSON (đã cho sẵn - dùng chung, KHÔNG sửa).
+    enum class Type { Null, Boolean, Number, String, Array, Object };
+
+    JsonValue();
+    JsonValue(bool value);
+    JsonValue(int value);
+    JsonValue(long long value);
+    JsonValue(double value);
+    JsonValue(const char* value);
+    JsonValue(const std::string& value);
 
 private:
+    Type type = Type::Null;
+    bool boolValue = false;
+    double numberValue = 0.0;
+    std::string stringValue;
+    std::vector<JsonValue> arrayItems;
+    std::vector<std::string> objectKeys;
+    std::vector<JsonValue> objectValues;
+
     static const JsonValue& nullValue();
     void dumpTo(std::string& out, int indent, int depth) const;
     static void dumpString(std::string& out, const std::string& s);
     static void dumpNumber(std::string& out, double value);
+
 
 public:
     static JsonValue makeArray();
