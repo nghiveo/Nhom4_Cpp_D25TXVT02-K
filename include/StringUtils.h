@@ -309,7 +309,7 @@ public:
             appendUtf8(out, toLowerCodePoint(cp));
         }
         return out;
-    }}
+    }
 
     // TODO [TV2] Tách chuỗi theo delimiter; mỗi phần được trim; BỎ các phần rỗng.
     //   GỢI Ý: std::stringstream + std::getline(ss, item, delimiter).
@@ -458,7 +458,7 @@ public:
             }
         }
         return trim(out);
-    }}
+    }
 
     // ------------------------------------------------------------------
     // Đo độ rộng hiển thị trên console (để kẻ bảng thẳng hàng)
@@ -661,5 +661,5 @@ public:
     }
     return s;
 }
-
+};
 #endif // STRING_UTILS_H
