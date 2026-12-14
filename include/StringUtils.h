@@ -44,6 +44,12 @@ public:
     //            hệ điều hành khác gọi std::system("clear").
     static void clearScreen() {
         // TODO [TV2]
+        std::cout.flush();
+#ifdef _WIN32
+        (void)std::system("cls");
+#else
+        (void)std::system("clear");
+#endif
     }
 
     // ------------------------------------------------------------------
