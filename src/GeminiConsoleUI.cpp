@@ -25,103 +25,382 @@
 #include "../include/MenuRenderer.h"
 #include "../include/StringUtils.h"
 #include <iostream>
+#include <stdexcept>
+#include <vector>
 
-// TODO [TV5] Constructor: dictionary(dict), gemini(configPath), geminiStore(wordsPath).
-// >>> TODO [TV5] VIẾT ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/GeminiConsoleUI.h:
-//       GeminiConsoleUI::GeminiConsoleUI(DictionaryManager& dict, const std::string& configPath,
-//                                        const std::string& wordsPath) : ... {}
-//     (Ở file .cpp KHÔNG ghi lại giá trị mặc định của tham số.)
+namespace {
 
-// TODO [TV5] Khởi tạo phần Gemini khi chương trình bắt đầu.
-// YÊU CẦU:
-//   1. Nếu gemini.loadSettings() trả false -> gemini.saveSettings() (tạo file cấu hình mặc định).
-//   2. aiWords = geminiStore.load(dictionary):
-//        < 0 -> in "  [!] " + geminiStore.getLastError();
-//        > 0 -> in "  [v] Đã tải / Loaded N từ tra qua Gemini AI / Gemini AI words <- '<file>'."
+void printWrapped(const std::string& prefix, const std::string& text, size_t width = 70) {
+    for (const std::string& line : StringUtils::wrapText(text, width)) {
+        std::cout << prefix << line << "\n";
+    }
+}
+
+} // namespace
+
+GeminiConsoleUI::GeminiConsoleUI(DictionaryManager& dict,
+                                 const std::string& configPath,
+                                 const std::string& wordsPath)
+    : dictionary(dict), gemini(configPath), geminiStore(wordsPath) {}
+
 void GeminiConsoleUI::initialize() {
-    // TODO [TV5]
+    if (!gemini.loadSettings()) {
+        gemini.saveSettings();
+    }
+
+    int aiWords = geminiStore.load(dictionary);
+    if (aiWords < 0) {
+        std::cout << "  [!] " << geminiStore.getLastError() << "\n";
+    } else if (aiWords > 0) {
+        std::cout << "  [v] Đã tải / Loaded " << aiWords
+                  << " từ tra qua Gemini AI / Gemini AI words <- '"
+                  << geminiStore.getFilePath() << "'.\n";
+    }
 }
 
-// TODO [TV5] ok = geminiStore.save(dictionary); lỗi -> "  [!] Lỗi khi ghi file / Error writing '<file>'."; trả ok.
 bool GeminiConsoleUI::saveWords() {
-    return false; // TODO [TV5]
+    bool ok = geminiStore.save(dictionary);
+    if (!ok) {
+        std::cout << "  [!] Lỗi khi ghi file / Error writing '" << geminiStore.getFilePath() << "'.\n";
+    }
+    return ok;
 }
 
-// TODO [TV5] return geminiStore.load(dictionary);
 int GeminiConsoleUI::reloadWords() {
-    return 0; // TODO [TV5]
+    return geminiStore.load(dictionary);
 }
 
-// TODO [TV5] return geminiStore.getFilePath();
 std::string GeminiConsoleUI::getWordsFilePath() const {
-    return "data/gemini_words.json"; // TODO [TV5]
+    return geminiStore.getFilePath();
 }
 
-// TODO [TV5] Dòng trạng thái Gemini hiển thị trên menu chính:
-//   chưa cấu hình: có gemini.getApiKeyProblem() -> "Gemini AI: API key không hợp lệ -> [7]",
-//                  không có                      -> "Gemini AI: Chưa cấu hình -> [7]"
-//   đã cấu hình  : "Gemini AI: " + ("Tự động" | "Hỏi trước") + " (" + tên model + ")"
 std::string GeminiConsoleUI::statusText() const {
-    return "Gemini AI: (TODO TV5)"; // TODO [TV5]
+    if (!gemini.isConfigured()) {
+        if (!gemini.getApiKeyProblem().empty()) {
+            return "Gemini AI: API key không hợp lệ -> [7]";
+        }
+        return "Gemini AI: Chưa cấu hình -> [7]";
+    }
+    return std::string("Gemini AI: ") +
+           (gemini.isAutoLookupEnabled() ? "Tự động" : "Hỏi trước") +
+           " (" + gemini.getModel() + ")";
 }
 
-// TODO [TV5] Hướng dẫn cấu hình Gemini khi chưa có API key:
-//   nếu gemini.getApiKeyProblem() khác rỗng thì in cảnh báo (wrapText 70 cột);
-//   sau đó in hướng dẫn: vào menu chính [7] Cài đặt Gemini AI, hoặc đặt biến môi trường GEMINI_API_KEY.
 void GeminiConsoleUI::printSetupHint() const {
-    // TODO [TV5]
+    std::string problem = gemini.getApiKeyProblem();
+    if (!problem.empty()) {
+        printWrapped("  [!] ", problem, 70);
+    }
+    std::cout << "  [i] Chưa cấu hình Gemini API key / Gemini API key is not configured.\n"
+              << "      -> Vào menu chính [7] Cài đặt Gemini AI để nhập API key,\n"
+              << "         hoặc đặt biến môi trường GEMINI_API_KEY.\n";
 }
 
-// TODO [TV5] *** TRA CỨU DỰ PHÒNG BẰNG GEMINI AI *** (ConsoleUI gọi khi kho cục bộ không có từ)
-// YÊU CẦU:
-//   1. !gemini.isConfigured() -> printSetupHint(); return nullptr.
-//   2. Nếu đã có gợi ý cục bộ HOẶC chế độ tự động đang TẮT -> ConsoleInput::promptYesNo(
-//        "  >> Tra \"<query>\" bằng Gemini AI? / Look it up with Gemini AI? (y/n): "); không -> nullptr.
-//      Ngược lại in "[*] Không có trong kho dữ liệu -> tự động tra qua Gemini AI".
-//   3. In "[*] Đang gửi yêu cầu tới Gemini (<model>), vui lòng chờ..." (model chứa "pro" -> báo có thể mất 10-30 giây).
-//   4. result = gemini.lookupWord(query, direction). In result.getNotice() nếu có (wrapText 70).
-//      !isSuccess() -> in lỗi, nullptr. !isFound() -> "Gemini xác định ... không phải từ/cụm từ hợp lệ", nullptr.
-//   5. Nếu headword Gemini trả về ĐÃ có trong kho (dictionary.findExactEnglish):
-//        dictionary.addAlias(query, headword) - thêm được thì saveWords() và báo đã ghi nhớ alias;
-//        dictionary.recordLookupHistory("[Gemini AI] " + query + " => " + headword); displayDetailed(); return từ có sẵn.
-//   6. Ngược lại: created = result.releaseWord() (CHUYỂN QUYỀN SỞ HỮU); dictionary.addWord(created) - lỗi -> nullptr.
-//      geminiStore.recordLookup(english, query, GeminiClient::directionCode(direction), result.getModel());
-//      dictionary.addAlias(query, english); saveWords() thành công -> báo đã lưu vào file JSON;
-//      recordLookupHistory; displayDetailed(); return từ vừa thêm (dictionary.findExactEnglish(english)).
-Word* GeminiConsoleUI::lookupWithFallback(const std::string& query, LookupDirection direction, bool hasLocalSuggestions) {
-    (void)query; (void)direction; (void)hasLocalSuggestions;
-    return nullptr; // TODO [TV5]
+Word* GeminiConsoleUI::lookupWithFallback(const std::string& query,
+                                          LookupDirection direction,
+                                          bool hasLocalSuggestions) {
+    if (!gemini.isConfigured()) {
+        printSetupHint();
+        return nullptr;
+    }
+
+    if (hasLocalSuggestions || !gemini.isAutoLookupEnabled()) {
+        std::string prompt = "  >> Tra \"" + query + "\" bằng Gemini AI? / Look it up with Gemini AI? (y/n): ";
+        if (!ConsoleInput::promptYesNo(prompt)) {
+            return nullptr;
+        }
+    } else {
+        std::cout << "  [*] Không có trong kho dữ liệu -> tự động tra qua Gemini AI...\n";
+    }
+
+    std::string activeModel = gemini.getModel();
+    std::cout << "  [*] Đang gửi yêu cầu tới Gemini (" << activeModel << "), vui lòng chờ...\n";
+    if (StringUtils::toLower(activeModel).find("pro") != std::string::npos) {
+        std::cout << "  [i] Model Pro đang suy luận, quá trình này có thể mất 10-30 giây...\n";
+    }
+
+    GeminiLookupResult result = gemini.lookupWord(query, direction);
+    if (!result.getNotice().empty()) {
+        printWrapped("  ", result.getNotice(), 70);
+    }
+
+    if (!result.isSuccess()) {
+        printWrapped("  [!] ", result.getErrorMessage(), 70);
+        return nullptr;
+    }
+
+    if (!result.isFound()) {
+        std::cout << "  [!] Gemini xác định \"" << query
+                  << "\" không phải từ/cụm từ hợp lệ / not a valid word or phrase.\n";
+        return nullptr;
+    }
+
+    const Word* parsed = result.getWord();
+    std::string headword = parsed != nullptr ? parsed->getEnglish() : "";
+    Word* existing = headword.empty() ? nullptr : dictionary.findExactEnglish(headword);
+    if (existing != nullptr) {
+        if (dictionary.addAlias(query, headword)) {
+            if (saveWords()) {
+                std::cout << "  [v] Đã ghi nhớ bí danh / Saved alias: \""
+                          << query << "\" -> \"" << headword << "\".\n";
+            }
+        }
+        dictionary.recordLookupHistory("[Gemini AI] " + query + " => " + headword);
+        existing->displayDetailed();
+        return existing;
+    }
+
+    Word* created = result.releaseWord();
+    if (!dictionary.addWord(created)) {
+        std::cout << "  [!] Không thể thêm từ \"" << headword
+                  << "\" vào kho dữ liệu / Failed to add word.\n";
+        return nullptr;
+    }
+
+    geminiStore.recordLookup(headword, query, GeminiClient::directionCode(direction), result.getModel());
+    dictionary.addAlias(query, headword);
+    if (saveWords()) {
+        std::cout << "  [v] Đã lưu từ mới từ Gemini AI vào '" << geminiStore.getFilePath() << "'.\n";
+    }
+
+    dictionary.recordLookupHistory("[Gemini AI] " + query + " => " + headword);
+    Word* stored = dictionary.findExactEnglish(headword);
+    if (stored != nullptr) {
+        stored->displayDetailed();
+    }
+    return stored;
 }
 
-// TODO [TV5] Liệt kê các từ có nguồn Gemini AI (dictionary.getWordsBySource(WordSource::GeminiAI)).
-//   MenuRenderer::printTitle("CÁC TỪ ĐÃ TRA QUA GEMINI AI", '-'); dòng "File: ... | N từ | M bí danh"
-//   (M = dictionary.getAliases().size()).
-//   Rỗng -> giải thích "Chưa có từ nào..." và ConsoleInput::waitForEnter().
-//   Có -> mỗi dòng: số thứ tự (padLeft 3) + english (fitWidth 20) + vietnamese (fitWidth 36)
-//   + ngày tạo (10 ký tự đầu của geminiStore.getLookupField(english, "created_at")), bọc trong "  | ... |"
-//   rộng MenuRenderer::INNER_WIDTH - 2.
-//   Hỏi số thứ tự (ConsoleInput::promptOptionalString; Enter = quay lại) -> displayDetailed() + in từ khóa gốc
-//   ("query") và "model". Nhập sai/không phải số -> bỏ qua an toàn (try/catch quanh std::stoul).
 void GeminiConsoleUI::showSavedWordsMenu() const {
-    // TODO [TV5]
+    std::vector<Word*> aiWords = dictionary.getWordsBySource(WordSource::GeminiAI);
+    MenuRenderer::printTitle("CÁC TỪ ĐÃ TRA QUA GEMINI AI", '-');
+    std::cout << "  File: " << geminiStore.getFilePath()
+              << " | " << aiWords.size() << " từ"
+              << " | " << dictionary.getAliases().size() << " bí danh\n";
+
+    if (aiWords.empty()) {
+        std::cout << "  [i] Chưa có từ nào được tra qua Gemini AI.\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+
+    MenuRenderer::printBorder('-');
+    for (size_t i = 0; i < aiWords.size(); ++i) {
+        const Word* w = aiWords[i];
+        std::string created = geminiStore.getLookupField(w->getEnglish(), "created_at");
+        std::string dateStr = created.size() >= 10 ? created.substr(0, 10) : "-";
+        std::string row = StringUtils::padLeft(std::to_string(i + 1), 3) + " " +
+                          StringUtils::fitWidth(w->getEnglish(), 20) + " " +
+                          StringUtils::fitWidth(w->getVietnamese(), 36) + " " +
+                          StringUtils::fitWidth(dateStr, 10);
+        std::cout << "  | " << StringUtils::fitWidth(row, MenuRenderer::INNER_WIDTH - 2) << " |\n";
+    }
+    MenuRenderer::printBorder('-');
+
+    std::string input = ConsoleInput::promptOptionalString(
+        "  >> Nhập STT để xem chi tiết (Enter để quay lại): ");
+    if (input.empty()) {
+        return;
+    }
+
+    try {
+        size_t pos = 0;
+        unsigned long idx = std::stoul(input, &pos);
+        if (pos == input.size() && idx >= 1 && idx <= aiWords.size()) {
+            const Word* selected = aiWords[idx - 1];
+            selected->displayDetailed();
+            std::string origQuery = geminiStore.getLookupField(selected->getEnglish(), "query");
+            std::string usedModel = geminiStore.getLookupField(selected->getEnglish(), "model");
+            if (!origQuery.empty() || !usedModel.empty()) {
+                std::cout << "  [i] Từ khóa gốc / Query: \"" << origQuery
+                          << "\" | Model: " << usedModel << "\n";
+            }
+            ConsoleInput::waitForEnter();
+        }
+    } catch (const std::exception&) {
+        // Ignore invalid non-numeric input
+    }
 }
 
-// TODO [TV5] Menu "CÀI ĐẶT GEMINI AI" (lặp tới khi chọn 0 hoặc hết input).
-//   Phần trạng thái: Đã cấu hình / Chưa cấu hình / API key không hợp lệ (+ chi tiết getApiKeyProblem()),
-//   API key (getMaskedApiKey), nguồn key (getApiKeySource), model, model dự phòng ("TẮT" nếu rỗng),
-//   chế độ tự động tra ("BẬT (tra ngay)" / "TẮT (hỏi trước)"), file lưu từ + số từ Gemini.
-//   Các mục:
-//   [1] Nhập / thay API key: hướng dẫn lấy key tại https://aistudio.google.com/apikey; ConsoleInput::promptSecret;
-//       rỗng -> hủy; setStoredApiKey sai định dạng -> báo lỗi; saveSettings OK -> báo đã lưu (key đã che),
-//       nhắc nếu biến môi trường đang được ưu tiên, rồi testConnection và in kết quả.
-//   [2] Đổi model: gợi ý gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-pro-latest,
-//       gemini-3.1-pro-preview hoặc tự nhập; setModel + saveSettings.
-//   [3] Bật/tắt tự động tra: setAutoLookup(!isAutoLookupEnabled()) + saveSettings.
-//   [4] Kiểm tra kết nối: testConnection(message), in kết quả (wrapText 72).
-//   [5] Xem các từ đã lưu từ Gemini: showSavedWordsMenu().
-//   [6] Xóa API key đã lưu trong file: không có -> báo; có -> promptYesNo -> clearStoredApiKey + saveSettings.
-//   [7] Đổi model dự phòng: gemini-3.5-flash-lite / gemini-3.8-flash / tắt ("") / tự nhập; setFallbackModel + saveSettings.
-//   [0] Quay lại.
 void GeminiConsoleUI::showSettingsMenu() {
-    std::cout << "\n  [TODO - TV5] Menu cài đặt Gemini AI chưa được hiện thực.\n";
+    while (std::cin.good()) {
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("CÀI ĐẶT GEMINI AI / GEMINI AI SETTINGS", '=');
+
+        std::string problem = gemini.getApiKeyProblem();
+        if (gemini.isConfigured()) {
+            MenuRenderer::printTextLine("Trạng thái      : Đã cấu hình / Configured");
+        } else if (!problem.empty()) {
+            MenuRenderer::printTextLine("Trạng thái      : API key không hợp lệ / Invalid API key");
+            printWrapped("  [!] ", problem, 70);
+        } else {
+            MenuRenderer::printTextLine("Trạng thái      : Chưa cấu hình / Not configured");
+        }
+
+        MenuRenderer::printTextLine("API key         : " + gemini.getMaskedApiKey());
+        MenuRenderer::printTextLine("Nguồn key       : " + gemini.getApiKeySource());
+        MenuRenderer::printTextLine("Model chính     : " + gemini.getModel());
+        MenuRenderer::printTextLine("Model dự phòng  : " +
+                                    (gemini.getFallbackModel().empty() ? std::string("TẮT") : gemini.getFallbackModel()));
+        MenuRenderer::printTextLine(std::string("Tự động tra     : ") +
+                                    (gemini.isAutoLookupEnabled() ? "BẬT (tra ngay)" : "TẮT (hỏi trước)"));
+        MenuRenderer::printTextLine("File lưu từ AI  : " + geminiStore.getFilePath() +
+                                    " (" + std::to_string(dictionary.countBySource(WordSource::GeminiAI)) + " từ)");
+
+        MenuRenderer::printBorder('-');
+        MenuRenderer::printItem("1", "Nhập / thay API key");
+        MenuRenderer::printItem("2", "Đổi model chính (Primary model)");
+        MenuRenderer::printItem("3", "Bật / tắt tự động tra khi thiếu từ");
+        MenuRenderer::printItem("4", "Kiểm tra kết nối (Test connection)");
+        MenuRenderer::printItem("5", "Xem các từ đã lưu từ Gemini AI");
+        MenuRenderer::printItem("6", "Xóa API key đã lưu trong file");
+        MenuRenderer::printItem("7", "Đổi model dự phòng (Fallback model)");
+        MenuRenderer::printItem("0", "Quay lại / Back");
+        MenuRenderer::printBorder('=');
+
+        int choice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 7), 0, 7);
+        if (!std::cin.good() || choice == 0) {
+            break;
+        }
+
+        switch (choice) {
+            case 1: {
+                std::cout << "\n  [i] Lấy API key miễn phí tại: https://aistudio.google.com/apikey\n";
+                std::string newKey = ConsoleInput::promptSecret("  >> Nhập Gemini API key (Enter để hủy): ");
+                if (newKey.empty()) {
+                    std::cout << "  [i] Đã hủy / Cancelled.\n";
+                    ConsoleInput::waitForEnter();
+                    break;
+                }
+                if (!gemini.setStoredApiKey(newKey)) {
+                    std::cout << "  [!] API key không đúng định dạng (độ dài 20-200, không chứa khoảng trắng hay '...').\n";
+                    ConsoleInput::waitForEnter();
+                    break;
+                }
+                if (gemini.saveSettings()) {
+                    std::cout << "  [v] Đã lưu API key (" << gemini.getMaskedApiKey() << ") vào '"
+                              << gemini.getConfigPath() << "'.\n";
+                } else {
+                    std::cout << "  [!] Không ghi được file cấu hình '" << gemini.getConfigPath() << "'.\n";
+                }
+                std::string source = gemini.getApiKeySource();
+                if (StringUtils::startsWith(source, "Biến môi trường")) {
+                    std::cout << "  [i] Lưu ý: " << source << " đang được ưu tiên dùng trước file cấu hình.\n";
+                }
+                std::cout << "  [*] Đang kiểm tra kết nối tới Gemini...\n";
+                std::string connMsg;
+                bool ok = gemini.testConnection(connMsg);
+                printWrapped(ok ? "  [v] " : "  [!] ", connMsg, 72);
+                ConsoleInput::waitForEnter();
+                break;
+            }
+            case 2: {
+                std::cout << "\n  Các model gợi ý:\n"
+                          << "    [1] gemini-3.8-flash (mặc định, nhanh)\n"
+                          << "    [2] gemini-3.6-flash\n"
+                          << "    [3] gemini-3.5-flash-lite (nhẹ, tiết kiệm quota)\n"
+                          << "    [4] gemini-pro-latest\n"
+                          << "    [5] gemini-3.1-pro-preview\n"
+                          << "    [6] Tự nhập tên model khác\n"
+                          << "    [0] Hủy\n";
+                int mChoice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 6), 0, 6);
+                std::string nextModel;
+                if (mChoice == 1) nextModel = "gemini-3.8-flash";
+                else if (mChoice == 2) nextModel = "gemini-3.6-flash";
+                else if (mChoice == 3) nextModel = "gemini-3.5-flash-lite";
+                else if (mChoice == 4) nextModel = "gemini-pro-latest";
+                else if (mChoice == 5) nextModel = "gemini-3.1-pro-preview";
+                else if (mChoice == 6) {
+                    nextModel = ConsoleInput::promptOptionalString("  >> Nhập tên model (Enter để hủy): ");
+                }
+                if (nextModel.empty()) {
+                    break;
+                }
+                if (!gemini.setModel(nextModel)) {
+                    std::cout << "  [!] Tên model không hợp lệ / Invalid model name.\n";
+                } else if (gemini.saveSettings()) {
+                    std::cout << "  [v] Đã đổi model chính sang: " << gemini.getModel() << "\n";
+                } else {
+                    std::cout << "  [!] Đã đổi model nhưng lỗi khi lưu file cấu hình.\n";
+                }
+                ConsoleInput::waitForEnter();
+                break;
+            }
+            case 3: {
+                gemini.setAutoLookup(!gemini.isAutoLookupEnabled());
+                if (gemini.saveSettings()) {
+                    std::cout << "  [v] Đã " << (gemini.isAutoLookupEnabled() ? "BẬT" : "TẮT")
+                              << " chế độ tự động tra qua Gemini AI.\n";
+                } else {
+                    std::cout << "  [!] Lỗi khi lưu file cấu hình.\n";
+                }
+                ConsoleInput::waitForEnter();
+                break;
+            }
+            case 4: {
+                std::cout << "\n  [*] Đang kiểm tra kết nối với model '" << gemini.getModel() << "'...\n";
+                std::string message;
+                bool ok = gemini.testConnection(message);
+                printWrapped(ok ? "  [v] " : "  [!] ", message, 72);
+                ConsoleInput::waitForEnter();
+                break;
+            }
+            case 5: {
+                showSavedWordsMenu();
+                break;
+            }
+            case 6: {
+                if (!gemini.hasStoredApiKey()) {
+                    std::cout << "\n  [i] Không có API key nào đang lưu trong file '"
+                              << gemini.getConfigPath() << "'.\n";
+                } else if (ConsoleInput::promptYesNo("  >> Xóa API key khỏi file cấu hình? (y/n): ")) {
+                    gemini.clearStoredApiKey();
+                    if (gemini.saveSettings()) {
+                        std::cout << "  [v] Đã xóa API key khỏi file cấu hình.\n";
+                    } else {
+                        std::cout << "  [!] Lỗi khi lưu file cấu hình.\n";
+                    }
+                }
+                ConsoleInput::waitForEnter();
+                break;
+            }
+            case 7: {
+                std::cout << "\n  Chọn model dự phòng:\n"
+                          << "    [1] gemini-3.5-flash-lite (mặc định)\n"
+                          << "    [2] gemini-3.8-flash\n"
+                          << "    [3] Tắt model dự phòng (\"\")\n"
+                          << "    [4] Tự nhập tên model khác\n"
+                          << "    [0] Hủy\n";
+                int fbChoice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 4), 0, 4);
+                if (fbChoice == 0) {
+                    break;
+                }
+                std::string nextFb;
+                bool validInput = true;
+                if (fbChoice == 1) nextFb = "gemini-3.5-flash-lite";
+                else if (fbChoice == 2) nextFb = "gemini-3.8-flash";
+                else if (fbChoice == 3) nextFb = "";
+                else if (fbChoice == 4) {
+                    nextFb = ConsoleInput::promptOptionalString("  >> Nhập tên model dự phòng (Enter = tắt): ");
+                } else {
+                    validInput = false;
+                }
+                if (!validInput) {
+                    break;
+                }
+                if (!gemini.setFallbackModel(nextFb)) {
+                    std::cout << "  [!] Tên model dự phòng không hợp lệ / Invalid fallback model.\n";
+                } else if (gemini.saveSettings()) {
+                    std::cout << "  [v] Model dự phòng: "
+                              << (gemini.getFallbackModel().empty() ? "ĐÃ TẮT" : gemini.getFallbackModel()) << "\n";
+                } else {
+                    std::cout << "  [!] Lỗi khi lưu file cấu hình.\n";
+                }
+                ConsoleInput::waitForEnter();
+                break;
+            }
+            default:
+                break;
+        }
+    }
 }

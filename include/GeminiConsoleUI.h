@@ -34,9 +34,17 @@ class GeminiConsoleUI {
     // ========================================================================
 
 private:
+    DictionaryManager& dictionary;
+    GeminiClient gemini;
+    GeminiWordStore geminiStore;
+
     void printSetupHint() const;   // hướng dẫn cấu hình API key khi chưa có
 
 public:
+    GeminiConsoleUI(DictionaryManager& dict,
+                    const std::string& configPath = "data/gemini_config.json",
+                    const std::string& wordsPath = "data/gemini_words.json");
+
     // Gọi 1 lần khi khởi động (sau khi ConsoleUI đã nạp kho cục bộ):
     // nạp cấu hình (chưa có thì tạo file mặc định) + nạp từ Gemini đã lưu vào dictionary.
     void initialize();
