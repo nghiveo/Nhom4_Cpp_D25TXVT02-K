@@ -28,7 +28,7 @@
 
 class FileUtils {
 public:
-    // TODO [TV3] Đổi chuỗi UTF-8 thành std::filesystem::path.
+    //  Đổi chuỗi UTF-8 thành std::filesystem::path.
     //   #ifdef _WIN32 -> return std::filesystem::u8path(utf8Path);   (Windows dùng API ký tự rộng)
     //   #else         -> return std::filesystem::path(utf8Path);
     static std::filesystem::path toPath(const std::string& utf8Path) {
@@ -40,13 +40,13 @@ public:
 }
     
 
-    // TODO [TV3] true nếu file/thư mục tồn tại. Dùng overload có std::error_code để không ném exception.
+    //  true nếu file/thư mục tồn tại. Dùng overload có std::error_code để không ném exception.
     static bool exists(const std::string& utf8Path) {
        std::error_code ec;
     return std::filesystem::exists(toPath(utf8Path), ec) && !ec;
 }
 
-    // TODO [TV3] Tạo thư mục cha của utf8Path nếu chưa có (create_directories, kèm error_code).
+    //  Tạo thư mục cha của utf8Path nếu chưa có (create_directories, kèm error_code).
     //   VÍ DỤ: "data/backups/a.txt" -> tạo "data/backups".
     static void ensureParentDirectory(const std::string& utf8Path) {
        std::filesystem::path parent = toPath(utf8Path).parent_path();
@@ -56,7 +56,7 @@ public:
     }
 }
 
-    // TODO [TV3] Đọc toàn bộ file vào out (binary). Không mở được -> false.
+    //  Đọc toàn bộ file vào out (binary). Không mở được -> false.
     //   GỢI Ý: std::ostringstream buffer; buffer << in.rdbuf();
     //   Nếu 3 byte đầu là UTF-8 BOM (EF BB BF) thì xóa 3 byte này. Thành công -> true.
     static bool readAllText(const std::string& utf8Path, std::string& out) {
@@ -77,7 +77,7 @@ public:
     return true;
 }
 
-    // TODO [TV3] Đưa tempPath vào thay thế targetPath. KHÔNG BAO GIỜ được làm mất bản dữ liệu đầy đủ.
+    //  Đưa tempPath vào thay thế targetPath. KHÔNG BAO GIỜ được làm mất bản dữ liệu đầy đủ.
     // THUẬT TOÁN:
     //   1. Thử std::filesystem::rename(from, to, ec) tối đa 3 lần; từ lần 2 chờ 100 ms trước khi thử
     //      (trên Windows phần mềm diệt virus có thể khóa file vừa ghi). Thành công -> true.
@@ -132,7 +132,7 @@ public:
 }
     
 
-    // TODO [TV3] Ghi chuỗi content ra file một cách an toàn:
+    //  Ghi chuỗi content ra file một cách an toàn:
     //   ensureParentDirectory -> ghi vào utf8Path + ".tmp" (binary | trunc), flush, kiểm tra good()
     //   -> return replaceFile(tempPath, utf8Path).
    
@@ -158,7 +158,7 @@ public:
 }
         
 
-    // TODO [TV3] Sao chép file (ghi đè nếu đích đã tồn tại: copy_options::overwrite_existing).
+    //  Sao chép file (ghi đè nếu đích đã tồn tại: copy_options::overwrite_existing).
     //   Nhớ ensureParentDirectory(đích) trước. Trả về true nếu không có lỗi (!ec).
     static bool copyFile(const std::string& fromPath, const std::string& toPathStr) {
         ensureParentDirectory(toPathStr);
@@ -172,7 +172,7 @@ public:
     return !ec;
     }
 
-    // TODO [TV3] Thời điểm hiện tại theo giờ UTC, định dạng ISO 8601: "2026-11-16T09:30:00Z".
+    // Thời điểm hiện tại theo giờ UTC, định dạng ISO 8601: "2026-11-16T09:30:00Z".
     //   GỢI Ý: std::chrono::system_clock::to_time_t(now); Windows dùng gmtime_s(&tm, &t),
     //          nơi khác dùng gmtime_r(&t, &tm); rồi std::strftime(buf, size, "%Y-%m-%dT%H:%M:%SZ", &tm).
     static std::string currentUtcTimestamp() {
@@ -195,7 +195,7 @@ public:
     return std::string(buf);
     }
 
-    // TODO [TV3] Thời điểm hiện tại theo giờ ĐỊA PHƯƠNG, định dạng "20261116-093000" (dùng đặt tên file backup).
+    // Thời điểm hiện tại theo giờ ĐỊA PHƯƠNG, định dạng "20261116-093000" (dùng đặt tên file backup).
     //   Windows: localtime_s ; nơi khác: localtime_r ; format "%Y%m%d-%H%M%S".
     static std::string currentLocalStamp() {
         auto now = std::chrono::system_clock::now();

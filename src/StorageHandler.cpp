@@ -283,20 +283,19 @@ if (csvPath.empty()) {
         accStream << std::fixed << std::setprecision(1) << w->getAccuracyRate();
 
         std::string sourceLabel = w->isFromGemini() ? "Gemini AI" : "Local";
-
-        csvFile << csvEscape(w->getTypeLabel()) << ","
-                << csvEscape(w->getCategoryVietnamese()) << ","
-                << csvEscape(w->getEnglish()) << ","
-                << csvEscape(w->getVietnamese()) << ","
-                << csvEscape(w->getPronunciation()) << ","
-                << w->getLeitnerBox() << ","
-                << accStream.str() << ","
-                << w->getCorrectCount() << ","
-                << w->getAttemptCount() << ","
-                << csvEscape(synJoined) << ","
-                << csvEscape(w->getExample()) << ","
-                << csvEscape(w->getExampleTranslation()) << ","
-                << csvEscape(sourceLabel) << "\r\n";
+csvFile << csvEscape(w->getCategory()) << ","
+        << csvEscape(w->getCategoryVi()) << ","
+        << csvEscape(w->getEnglish()) << ","
+        << csvEscape(w->getVietnamese()) << ","
+        << csvEscape(w->getPronunciation()) << ","
+        << w->getLeitnerBox() << ","
+        << accStream.str() << ","
+        << w->getCorrectCount() << ","
+        << w->getAttemptCount() << ","
+        << csvEscape(synJoined) << ","
+        << csvEscape(w->getExampleSentence()) << ","
+        << csvEscape(w->getExampleTranslation()) << ","
+        << csvEscape(sourceLabel) << "\r\n";
     }
 
     csvFile.flush();
