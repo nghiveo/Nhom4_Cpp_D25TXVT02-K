@@ -47,10 +47,12 @@
 #include "../include/StringUtils.h"
 #include "../include/FileUtils.h"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <climits>
 #include <cstdlib>
 #include <thread>
+#include <utility>
 
 // Hằng số cấu hình mặc định (giữ nguyên - không phải logic).
 const char* const GeminiClient::DEFAULT_MODEL = "gemini-3.8-flash";
@@ -85,53 +87,90 @@ const char* const LOOKUP_RULES =
     "(e.g. Informal, Business, Daily conversation).\n"
     "- \"input_language\": en, vi or other.";
 
-// TODO [TV5] Đọc biến môi trường name bằng std::getenv; nullptr -> ""; có -> trim.
 std::string readEnvironment(const char* name) {
-    (void)name;
-    return ""; // TODO [TV5]
+    if (name == nullptr) {
+        return "";
+    }
+    const char* value = std::getenv(name);
+    if (value == nullptr) {
+        return "";
+    }
+    return StringUtils::trim(value);
 }
 
-// TODO [TV5] Tên model hợp lệ: không rỗng, dài <= 80, chỉ gồm chữ/số (std::isalnum), '.', '-', '_'.
 bool isValidModelName(const std::string& name) {
-    (void)name;
-    return false; // TODO [TV5]
+    if (name.empty() || name.size() > 80) {
+        return false;
+    }
+    for (unsigned char c : name) {
+        if (!std::isalnum(c) && c != '.' && c != '-' && c != '_') {
+            return false;
+        }
+    }
+    return true;
 }
 
-// TODO [TV5] Kiểm tra API key có "trông hợp lệ" không (chỉ loại các chuỗi mẫu rõ ràng):
-//   độ dài 20..200; KHÔNG chứa "..."; mọi byte trong khoảng 0x21..0x7E (không khoảng trắng, không chữ có dấu);
-//   không chứa < > " ' ` \ .   VÍ DỤ sai: "AIza...key-của-bạn", "<KEY_THẬT>".
+std::string stripModelsPrefix(const std::string& name) {
+    std::string trimmed = StringUtils::trim(name);
+    if (StringUtils::startsWith(trimmed, "models/")) {
+        trimmed = trimmed.substr(7);
+    }
+    return trimmed;
+}
+
 bool isValidApiKey(const std::string& key) {
-    (void)key;
-    return false; // TODO [TV5]
+    if (key.size() < 20 || key.size() > 200) {
+        return false;
+    }
+    if (key.find("...") != std::string::npos) {
+        return false;
+    }
+    for (unsigned char c : key) {
+        if (c < 0x21 || c > 0x7E) {
+            return false;
+        }
+        if (c == '<' || c == '>' || c == '"' || c == '\'' || c == '`' || c == '\\') {
+            return false;
+        }
+    }
+    return true;
 }
 
-// TODO [TV5] Tạm dừng ms mili-giây: std::this_thread::sleep_for(std::chrono::milliseconds(ms)).
 void pauseMilliseconds(int ms) {
-    (void)ms;
-    // TODO [TV5]
+    if (ms > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    }
 }
 
-// TODO [TV5] Thời điểm hiện tại theo steady_clock (đồng hồ đơn điệu, không bị chỉnh giờ) tính bằng ms.
 long long steadyNowMs() {
-    return 0; // TODO [TV5]
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
 
-// TODO [TV5] Tạo JSON Schema cho 1 thuộc tính chuỗi: {"type": "string", "description": description}.
 JsonValue stringProperty(const char* description) {
-    (void)description;
-    return JsonValue::makeObject(); // TODO [TV5]
+    JsonValue prop = JsonValue::makeObject();
+    prop.set("type", "string");
+    prop.set("description", description);
+    return prop;
 }
 
-// TODO [TV5] Thuộc tính chuỗi giới hạn giá trị: {"type": "string", "enum": [values...], "description": ...}.
 JsonValue enumProperty(const std::vector<std::string>& values, const char* description) {
-    (void)values; (void)description;
-    return JsonValue::makeObject(); // TODO [TV5]
+    JsonValue prop = JsonValue::makeObject();
+    prop.set("type", "string");
+    JsonValue enumArr = JsonValue::makeArray();
+    for (const auto& v : values) {
+        enumArr.push(v);
+    }
+    prop.set("enum", enumArr);
+    prop.set("description", description);
+    return prop;
 }
 
-// TODO [TV5] Lấy entry.get(key).asString(), sanitizeField, rồi truncateToWidth(maxWidth) (chống dữ liệu quá dài).
 std::string cleanField(const JsonValue& entry, const char* key, size_t maxWidth) {
-    (void)entry; (void)key; (void)maxWidth;
-    return ""; // TODO [TV5]
+    std::string val = entry.get(key).asString("");
+    val = StringUtils::sanitizeField(val);
+    return StringUtils::truncateToWidth(val, maxWidth);
 }
 
 } // namespace
@@ -140,338 +179,824 @@ std::string cleanField(const JsonValue& entry, const char* key, size_t maxWidth)
 // GeminiLookupResult - kết quả 1 lần tra; SỞ HỮU Word* cho tới khi releaseWord()
 // ======================================================================
 
-// TODO [TV5] CONSTRUCTOR mặc định: requestSucceeded = false, wordFound = false, word = nullptr.
-// TODO [TV5] DESTRUCTOR: delete word (nếu chưa releaseWord() thì phải giải phóng, tránh rò rỉ bộ nhớ).
-// TODO [TV5] MOVE CONSTRUCTOR: "lấy" toàn bộ dữ liệu của other (std::move cho các chuỗi),
-//   copy con trỏ word rồi đặt other.word = nullptr (để other không delete lần 2).
-// TODO [TV5] MOVE ASSIGNMENT: nếu this != &other: delete word hiện tại; chuyển mọi thuộc tính từ other;
-//   other.word = nullptr; return *this.
-// >>> TODO [TV5] VIẾT 4 ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/GeminiClient.h:
-//       GeminiLookupResult::GeminiLookupResult() : ... {}
-//       GeminiLookupResult::~GeminiLookupResult() { ... }
-//       GeminiLookupResult::GeminiLookupResult(GeminiLookupResult&& other) noexcept : ... { ... }
-//       GeminiLookupResult& GeminiLookupResult::operator=(GeminiLookupResult&& other) noexcept { ... }
+GeminiLookupResult::GeminiLookupResult()
+    : requestSucceeded(false), wordFound(false), word(nullptr) {}
 
-// TODO [TV5] Factory: kết quả LỖI (requestSucceeded = false) với errorMessage = message, modelUsed = model.
+GeminiLookupResult::~GeminiLookupResult() {
+    delete word;
+    word = nullptr;
+}
+
+GeminiLookupResult::GeminiLookupResult(GeminiLookupResult&& other) noexcept
+    : requestSucceeded(other.requestSucceeded),
+      wordFound(other.wordFound),
+      errorMessage(std::move(other.errorMessage)),
+      modelUsed(std::move(other.modelUsed)),
+      notice(std::move(other.notice)),
+      word(other.word) {
+    other.requestSucceeded = false;
+    other.wordFound = false;
+    other.word = nullptr;
+}
+
+GeminiLookupResult& GeminiLookupResult::operator=(GeminiLookupResult&& other) noexcept {
+    if (this != &other) {
+        delete word;
+        requestSucceeded = other.requestSucceeded;
+        wordFound = other.wordFound;
+        errorMessage = std::move(other.errorMessage);
+        modelUsed = std::move(other.modelUsed);
+        notice = std::move(other.notice);
+        word = other.word;
+        other.requestSucceeded = false;
+        other.wordFound = false;
+        other.word = nullptr;
+    }
+    return *this;
+}
+
 GeminiLookupResult GeminiLookupResult::failure(const std::string& message, const std::string& model) {
-    (void)message; (void)model;
-    return GeminiLookupResult(); // TODO [TV5]
+    GeminiLookupResult res;
+    res.requestSucceeded = false;
+    res.wordFound = false;
+    res.errorMessage = message;
+    res.modelUsed = model;
+    res.word = nullptr;
+    return res;
 }
 
-// TODO [TV5] Factory: gọi API THÀNH CÔNG nhưng từ không tồn tại (requestSucceeded = true, wordFound = false).
 GeminiLookupResult GeminiLookupResult::notFound(const std::string& model) {
-    (void)model;
-    return GeminiLookupResult(); // TODO [TV5]
+    GeminiLookupResult res;
+    res.requestSucceeded = true;
+    res.wordFound = false;
+    res.modelUsed = model;
+    res.word = nullptr;
+    return res;
 }
 
-// TODO [TV5] Factory: thành công, wordFound = (createdWord != nullptr), word = createdWord.
 GeminiLookupResult GeminiLookupResult::success(Word* createdWord, const std::string& model) {
-    (void)model;
-    (void)createdWord; // TODO [TV5]: lưu createdWord vào kết quả (kết quả SỞ HỮU con trỏ này)
-    return GeminiLookupResult();
+    GeminiLookupResult res;
+    res.requestSucceeded = true;
+    res.wordFound = (createdWord != nullptr);
+    res.modelUsed = model;
+    res.word = createdWord;
+    return res;
 }
 
-bool GeminiLookupResult::isSuccess() const { return false; /* TODO [TV5] */ }
-// TODO [TV5] true khi requestSucceeded && wordFound && word != nullptr.
-bool GeminiLookupResult::isFound() const { return false; /* TODO [TV5] */ }
-const std::string& GeminiLookupResult::getErrorMessage() const { static const std::string kEmpty; return kEmpty; /* TODO [TV5]: return errorMessage; */ }
-const std::string& GeminiLookupResult::getModel() const { static const std::string kEmpty; return kEmpty; /* TODO [TV5]: return modelUsed; */ }
-const std::string& GeminiLookupResult::getNotice() const { static const std::string kEmpty; return kEmpty; /* TODO [TV5]: return notice; */ }
-void GeminiLookupResult::setNotice(const std::string& text) { (void)text; /* TODO [TV5] */ }
-Word* GeminiLookupResult::getWord() const { return nullptr; /* TODO [TV5] */ }
+bool GeminiLookupResult::isSuccess() const { return requestSucceeded; }
+bool GeminiLookupResult::isFound() const { return requestSucceeded && wordFound && word != nullptr; }
+const std::string& GeminiLookupResult::getErrorMessage() const { return errorMessage; }
+const std::string& GeminiLookupResult::getModel() const { return modelUsed; }
+const std::string& GeminiLookupResult::getNotice() const { return notice; }
+void GeminiLookupResult::setNotice(const std::string& text) { notice = text; }
+Word* GeminiLookupResult::getWord() const { return word; }
 
-// TODO [TV5] CHUYỂN QUYỀN SỞ HỮU: lưu word ra biến tạm, đặt word = nullptr, trả về biến tạm.
-//   (Sau lệnh này DictionaryManager chịu trách nhiệm delete từ đó.)
 Word* GeminiLookupResult::releaseWord() {
-    return nullptr; // TODO [TV5]
+    Word* released = word;
+    word = nullptr;
+    return released;
 }
 
 // ======================================================================
 // GeminiClient - cấu hình
 // ======================================================================
 
-// TODO [TV5] configPath = settingsPath, model = DEFAULT_MODEL, fallbackModel = DEFAULT_FALLBACK_MODEL,
-//   autoLookup = true, timeoutSeconds = 30, preferredSchemaVariant = 0, mainModelSkipUntilMs = 0.
-// >>> TODO [TV5] VIẾT ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/GeminiClient.h:
-//       GeminiClient::GeminiClient(const std::string& settingsPath) : configPath(settingsPath), model(DEFAULT_MODEL), ... {}
-//     (Ở file .cpp KHÔNG ghi lại giá trị mặc định của tham số như = {} hay = 1.)
+GeminiClient::GeminiClient(const std::string& settingsPath)
+    : configPath(settingsPath),
+      model(DEFAULT_MODEL),
+      fallbackModel(DEFAULT_FALLBACK_MODEL),
+      autoLookup(true),
+      timeoutSeconds(30),
+      preferredSchemaVariant(0),
+      mainModelSkipUntilMs(0) {}
 
-// TODO [TV5] Đọc file cấu hình JSON (FileUtils::readAllText + JsonValue::parse). Lỗi -> false.
-//   - storedApiKey = trim(api_key).
-//   - model: bỏ tiền tố "models/" nếu có; chỉ nhận khi isValidModelName.
-//   - fallback_model (nếu có khóa): bỏ "models/"; nhận khi rỗng (= tắt) hoặc hợp lệ.
-//   - autoLookup = auto_lookup (mặc định true); timeoutSeconds = timeout_seconds kẹp [5, 180] (mặc định 30).
 bool GeminiClient::loadSettings() {
-    return false; // TODO [TV5]
+    std::string content;
+    if (!FileUtils::readAllText(configPath, content)) {
+        return false;
+    }
+
+    JsonValue root;
+    std::string parseError;
+    if (!JsonValue::parse(content, root, parseError) || !root.isObject()) {
+        return false;
+    }
+
+    storedApiKey = StringUtils::trim(root.get("api_key").asString(""));
+
+    if (root.has("model")) {
+        std::string parsedModel = stripModelsPrefix(root.get("model").asString(""));
+        if (isValidModelName(parsedModel)) {
+            model = parsedModel;
+        }
+    }
+
+    if (root.has("fallback_model")) {
+        std::string parsedFallback = stripModelsPrefix(root.get("fallback_model").asString(""));
+        if (parsedFallback.empty() || isValidModelName(parsedFallback)) {
+            fallbackModel = parsedFallback;
+        }
+    }
+
+    autoLookup = root.has("auto_lookup") ? root.get("auto_lookup").asBool(true) : true;
+
+    int parsedTimeout = root.has("timeout_seconds") ? root.get("timeout_seconds").asInt(30) : 30;
+    timeoutSeconds = std::max(5, std::min(180, parsedTimeout));
+
+    preferredSchemaVariant = 0;
+    mainModelSkipUntilMs = 0;
+    mainModelSkipReason.clear();
+    return true;
 }
 
-// TODO [TV5] Ghi cấu hình ra configPath (định dạng ở đầu file, có khóa "_note" cảnh báo không chia sẻ)
-//   bằng FileUtils::writeAllTextAtomic(configPath, root.dump(2) + "\n").
 bool GeminiClient::saveSettings() const {
-    return false; // TODO [TV5]
+    JsonValue root = JsonValue::makeObject();
+    root.set("_note",
+             "KHONG commit file nay len Git (da co trong .gitignore) vi co the chua API key ca nhan. / "
+             "Do NOT commit this file to Git.");
+    root.set("api_key", storedApiKey);
+    root.set("model", model);
+    root.set("fallback_model", fallbackModel);
+    root.set("auto_lookup", autoLookup);
+    root.set("timeout_seconds", timeoutSeconds);
+    return FileUtils::writeAllTextAtomic(configPath, root.dump(2) + "\n");
 }
 
-std::string GeminiClient::getConfigPath() const { return ""; /* TODO [TV5] */ }
+std::string GeminiClient::getConfigPath() const { return configPath; }
 
-// TODO [TV5] Lấy API key: duyệt 3 nguồn theo thứ tự {GEMINI_API_KEY, GOOGLE_API_KEY, storedApiKey};
-//   trả về key HỢP LỆ đầu tiên. Không có key hợp lệ -> trả key KHÁC RỖNG đầu tiên (để báo lỗi định dạng);
-//   tất cả rỗng -> "".
 std::string GeminiClient::getApiKey() const {
-    return ""; // TODO [TV5]
+    const std::string candidates[3] = {
+        readEnvironment("GEMINI_API_KEY"),
+        readEnvironment("GOOGLE_API_KEY"),
+        StringUtils::trim(storedApiKey)
+    };
+
+    for (const auto& key : candidates) {
+        if (isValidApiKey(key)) {
+            return key;
+        }
+    }
+    for (const auto& key : candidates) {
+        if (!key.empty()) {
+            return key;
+        }
+    }
+    return "";
 }
 
-// TODO [TV5] Mô tả nguồn của key đang dùng: "Chưa cấu hình" | "Biến môi trường GEMINI_API_KEY" |
-//   "Biến môi trường GOOGLE_API_KEY" | "File cấu hình " + configPath.
 std::string GeminiClient::getApiKeySource() const {
-    return "Chưa cấu hình"; // TODO [TV5]
+    const std::pair<std::string, std::string> sources[3] = {
+        {readEnvironment("GEMINI_API_KEY"), "Biến môi trường GEMINI_API_KEY"},
+        {readEnvironment("GOOGLE_API_KEY"), "Biến môi trường GOOGLE_API_KEY"},
+        {StringUtils::trim(storedApiKey), "File cấu hình " + configPath}
+    };
+
+    for (const auto& entry : sources) {
+        if (isValidApiKey(entry.first)) {
+            return entry.second;
+        }
+    }
+    for (const auto& entry : sources) {
+        if (!entry.first.empty()) {
+            return entry.second;
+        }
+    }
+    return "Chưa cấu hình";
 }
 
-// TODO [TV5] Duyệt 3 nguồn key; nguồn nào KHÁC RỖNG mà KHÔNG hợp lệ -> trả câu cảnh báo song ngữ
-//   "<tên nguồn>: key sai định dạng, có thể là chuỗi mẫu ... - đang bỏ qua. / Invalid key, probably a placeholder - ignored."
-//   Không có vấn đề -> "".
 std::string GeminiClient::getApiKeyProblem() const {
-    return ""; // TODO [TV5]
+    const std::pair<std::string, std::string> sources[3] = {
+        {readEnvironment("GEMINI_API_KEY"), "Biến môi trường GEMINI_API_KEY"},
+        {readEnvironment("GOOGLE_API_KEY"), "Biến môi trường GOOGLE_API_KEY"},
+        {StringUtils::trim(storedApiKey), "File cấu hình " + configPath}
+    };
+
+    for (const auto& entry : sources) {
+        if (!entry.first.empty() && !isValidApiKey(entry.first)) {
+            return entry.second +
+                   ": key sai định dạng, có thể là chuỗi mẫu ... - đang bỏ qua. / "
+                   "Invalid key, probably a placeholder - ignored.";
+        }
+    }
+    return "";
 }
 
-// TODO [TV5] Che key khi hiển thị: rỗng -> "(trống / empty)"; sai định dạng -> "(sai định dạng / invalid format)";
-//   hợp lệ -> 4 ký tự đầu + "..." + 4 ký tự cuối (vd "AIza...xYz9").  KHÔNG BAO GIỜ in key đầy đủ.
 std::string GeminiClient::getMaskedApiKey() const {
-    return "(trống / empty)"; // TODO [TV5]
+    std::string key = getApiKey();
+    if (key.empty()) {
+        return "(trống / empty)";
+    }
+    if (!isValidApiKey(key)) {
+        return "(sai định dạng / invalid format)";
+    }
+    return key.substr(0, 4) + "..." + key.substr(key.size() - 4);
 }
 
-// TODO [TV5] isConfigured: isValidApiKey(getApiKey()).  hasStoredApiKey: storedApiKey khác rỗng.
-bool GeminiClient::isConfigured() const { return false; /* TODO [TV5] */ }
-bool GeminiClient::hasStoredApiKey() const { return false; /* TODO [TV5] */ }
+bool GeminiClient::isConfigured() const { return isValidApiKey(getApiKey()); }
+bool GeminiClient::hasStoredApiKey() const { return !StringUtils::trim(storedApiKey).empty(); }
 
-// TODO [TV5] trim key; không hợp lệ -> false; ngược lại lưu vào storedApiKey, true.
 bool GeminiClient::setStoredApiKey(const std::string& key) {
-    (void)key;
-    return false; // TODO [TV5]
+    std::string trimmed = StringUtils::trim(key);
+    if (!isValidApiKey(trimmed)) {
+        return false;
+    }
+    storedApiKey = trimmed;
+    return true;
 }
 
-// TODO [TV5] Xóa storedApiKey.
-void GeminiClient::clearStoredApiKey() { /* TODO [TV5] */ }
+void GeminiClient::clearStoredApiKey() { storedApiKey.clear(); }
 
-std::string GeminiClient::getModel() const { return ""; /* TODO [TV5] */ }
+std::string GeminiClient::getModel() const { return model; }
 
-// TODO [TV5] trim, bỏ "models/", kiểm tra hợp lệ; gán model và RESET: preferredSchemaVariant = 0,
-//   mainModelSkipUntilMs = 0, mainModelSkipReason.clear(). Trả về true/false.
 bool GeminiClient::setModel(const std::string& modelName) {
-    (void)modelName;
-    return false; // TODO [TV5]
+    std::string cleaned = stripModelsPrefix(modelName);
+    if (!isValidModelName(cleaned)) {
+        return false;
+    }
+    model = cleaned;
+    preferredSchemaVariant = 0;
+    mainModelSkipUntilMs = 0;
+    mainModelSkipReason.clear();
+    return true;
 }
 
-// TODO [TV5] Model có chữ "pro" (suy luận lâu) -> max(timeoutSeconds, 90); ngược lại timeoutSeconds.
 int GeminiClient::effectiveTimeoutSeconds(const std::string& modelName) const {
-    (void)modelName;
-    return 30; // TODO [TV5]
+    std::string lower = StringUtils::toLower(modelName);
+    if (lower.find("pro") != std::string::npos) {
+        return std::max(timeoutSeconds, 90);
+    }
+    return timeoutSeconds;
 }
 
-std::string GeminiClient::getFallbackModel() const { return ""; /* TODO [TV5] */ }
+std::string GeminiClient::getFallbackModel() const { return fallbackModel; }
 
-// TODO [TV5] Giống setModel nhưng chuỗi rỗng là HỢP LỆ (nghĩa là tắt model dự phòng).
 bool GeminiClient::setFallbackModel(const std::string& modelName) {
-    (void)modelName;
-    return false; // TODO [TV5]
+    std::string cleaned = stripModelsPrefix(modelName);
+    if (!cleaned.empty() && !isValidModelName(cleaned)) {
+        return false;
+    }
+    fallbackModel = cleaned;
+    return true;
 }
 
-bool GeminiClient::isAutoLookupEnabled() const { return false; /* TODO [TV5] */ }
-void GeminiClient::setAutoLookup(bool enabled) { (void)enabled; /* TODO [TV5] */ }
-int GeminiClient::getTimeoutSeconds() const { return 30; /* TODO [TV5] */ }
+bool GeminiClient::isAutoLookupEnabled() const { return autoLookup; }
+void GeminiClient::setAutoLookup(bool enabled) { autoLookup = enabled; }
+int GeminiClient::getTimeoutSeconds() const { return timeoutSeconds; }
 
-// TODO [TV5] switch: EnglishToVietnamese -> "EN->VI"; VietnameseToEnglish -> "VI->EN"; còn lại -> "AUTO".
 std::string GeminiClient::directionCode(LookupDirection direction) {
-    (void)direction;
-    return "AUTO"; // TODO [TV5]
+    switch (direction) {
+        case LookupDirection::EnglishToVietnamese:
+            return "EN->VI";
+        case LookupDirection::VietnameseToEnglish:
+            return "VI->EN";
+        case LookupDirection::AutoDetect:
+        default:
+            return "AUTO";
+    }
 }
 
 // ======================================================================
 // GeminiClient - tạo request
 // ======================================================================
 
-// TODO [TV5] Tạo prompt:
-//   "Dictionary lookup request.\nInput term (JSON string): " + JsonValue(query).dump() + "\n" + hint + "\n" + LOOKUP_RULES
-//   hint theo hướng tra:
-//     EN->VI : "The input is ENGLISH: explain it for a Vietnamese learner."
-//     VI->EN : "The input is VIETNAMESE: use its most common English equivalent as the headword and give the
-//               Vietnamese meanings of that English headword."
-//     AUTO   : "Detect whether the input is English or Vietnamese. If it is Vietnamese, use its most common
-//               English equivalent as the headword."
-//   LƯU Ý BẢO MẬT: đưa từ khóa vào dưới dạng chuỗi JSON (dump) để dấu nháy / xuống dòng không phá prompt
-//   (chống "prompt injection").
 std::string GeminiClient::buildPrompt(const std::string& query, LookupDirection direction) const {
-    (void)query; (void)direction;
-    return ""; // TODO [TV5]
+    std::string hint;
+    switch (direction) {
+        case LookupDirection::EnglishToVietnamese:
+            hint = "The input is ENGLISH: explain it for a Vietnamese learner.";
+            break;
+        case LookupDirection::VietnameseToEnglish:
+            hint = "The input is VIETNAMESE: use its most common English equivalent as the headword and give the "
+                   "Vietnamese meanings of that English headword.";
+            break;
+        case LookupDirection::AutoDetect:
+        default:
+            hint = "Detect whether the input is English or Vietnamese. If it is Vietnamese, use its most common "
+                   "English equivalent as the headword.";
+            break;
+    }
+    return "Dictionary lookup request.\nInput term (JSON string): " + JsonValue(query).dump() +
+           "\n" + hint + "\n" + LOOKUP_RULES;
 }
 
-// TODO [TV5] JSON Schema mô tả object kết quả:
-//   {"type": "object", "properties": {...}, "required": [...]}
-//   properties: found (boolean), english, vietnamese, pronunciation, category (enum GENERAL/TECHNICAL/IDIOM),
-//     part_of_speech, example, example_vi, synonyms (array of string, maxItems 5), antonym, domain, acronym,
-//     literal_meaning, usage_context, input_language (enum en/vi/other).
-//   required: found, english, vietnamese, pronunciation, category, part_of_speech, example, example_vi, synonyms.
-//   Dùng stringProperty / enumProperty ở trên.
 JsonValue GeminiClient::buildResponseSchema() {
-    return JsonValue::makeObject(); // TODO [TV5]
+    JsonValue props = JsonValue::makeObject();
+
+    JsonValue foundProp = JsonValue::makeObject();
+    foundProp.set("type", "boolean");
+    foundProp.set("description", "True if the input is a real word, phrase, idiom or term; false otherwise.");
+    props.set("found", foundProp);
+
+    props.set("english", stringProperty("English headword in dictionary base form"));
+    props.set("vietnamese", stringProperty("1-4 concise Vietnamese meanings with diacritics, separated by '; '"));
+    props.set("pronunciation", stringProperty("IPA pronunciation between slashes, e.g. /ˈhæp.i/"));
+    props.set("category", enumProperty({"GENERAL", "TECHNICAL", "IDIOM"}, "Word category"));
+    props.set("part_of_speech", stringProperty("Part of speech in English"));
+    props.set("example", stringProperty("One natural English example sentence"));
+    props.set("example_vi", stringProperty("Vietnamese translation of the example sentence"));
+
+    JsonValue synProp = JsonValue::makeObject();
+    synProp.set("type", "array");
+    synProp.set("items", stringProperty("English synonym"));
+    synProp.set("maxItems", 5);
+    synProp.set("description", "Up to 4 English synonyms");
+    props.set("synonyms", synProp);
+
+    props.set("antonym", stringProperty("One English antonym or empty string"));
+    props.set("domain", stringProperty("Technical field name in English (TECHNICAL only)"));
+    props.set("acronym", stringProperty("Acronym or empty string (TECHNICAL only)"));
+    props.set("literal_meaning", stringProperty("Word-for-word Vietnamese meaning (IDIOM only)"));
+    props.set("usage_context", stringProperty("Usage context e.g. Informal, Business (IDIOM only)"));
+    props.set("input_language", enumProperty({"en", "vi", "other"}, "Detected input language"));
+
+    JsonValue req = JsonValue::makeArray();
+    const char* requiredFields[] = {
+        "found", "english", "vietnamese", "pronunciation", "category",
+        "part_of_speech", "example", "example_vi", "synonyms"
+    };
+    for (const char* field : requiredFields) {
+        req.push(field);
+    }
+
+    JsonValue schema = JsonValue::makeObject();
+    schema.set("type", "object");
+    schema.set("properties", props);
+    schema.set("required", req);
+    return schema;
 }
 
-// TODO [TV5] Tạo body JSON cho generateContent:
-//   {
-//     "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-//     "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-//     "generationConfig": <tùy schemaVariant>
-//   }
-//   schemaVariant 0: {"responseMimeType": "application/json", "responseJsonSchema": <schema>}
-//   schemaVariant 1: {"responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": <schema>}}}
-//   schemaVariant 2: {"responseMimeType": "application/json"}   (không gửi schema)
-//   Trả về root.dump() (1 dòng gọn).
 std::string GeminiClient::buildRequestBody(const std::string& prompt, int schemaVariant) const {
-    (void)prompt; (void)schemaVariant;
-    return "{}"; // TODO [TV5]
+    JsonValue sysPart = JsonValue::makeObject();
+    sysPart.set("text", SYSTEM_INSTRUCTION);
+    JsonValue sysParts = JsonValue::makeArray();
+    sysParts.push(sysPart);
+    JsonValue sysInstruction = JsonValue::makeObject();
+    sysInstruction.set("parts", sysParts);
+
+    JsonValue userPart = JsonValue::makeObject();
+    userPart.set("text", prompt);
+    JsonValue userParts = JsonValue::makeArray();
+    userParts.push(userPart);
+    JsonValue userMsg = JsonValue::makeObject();
+    userMsg.set("role", "user");
+    userMsg.set("parts", userParts);
+    JsonValue contents = JsonValue::makeArray();
+    contents.push(userMsg);
+
+    JsonValue genConfig = JsonValue::makeObject();
+    if (schemaVariant == 0) {
+        genConfig.set("responseMimeType", "application/json");
+        genConfig.set("responseJsonSchema", buildResponseSchema());
+    } else if (schemaVariant == 1) {
+        JsonValue textFormat = JsonValue::makeObject();
+        textFormat.set("mimeType", "APPLICATION_JSON");
+        textFormat.set("schema", buildResponseSchema());
+        JsonValue responseFormat = JsonValue::makeObject();
+        responseFormat.set("text", textFormat);
+        genConfig.set("responseFormat", responseFormat);
+    } else {
+        genConfig.set("responseMimeType", "application/json");
+    }
+
+    JsonValue root = JsonValue::makeObject();
+    root.set("systemInstruction", sysInstruction);
+    root.set("contents", contents);
+    root.set("generationConfig", genConfig);
+    return root.dump();
 }
 
-// TODO [TV5] Nếu biến môi trường GEMINI_API_BASE_URL bắt đầu bằng http:// hoặc https:// thì dùng nó
-//   (đảm bảo kết thúc bằng '/') - tiện cho kiểm thử bằng máy chủ giả; ngược lại dùng API_BASE_URL.
 std::string GeminiClient::apiBaseUrl() const {
-    return API_BASE_URL; // TODO [TV5]
+    std::string overrideUrl = readEnvironment("GEMINI_API_BASE_URL");
+    if (StringUtils::startsWith(overrideUrl, "http://") ||
+        StringUtils::startsWith(overrideUrl, "https://")) {
+        if (overrideUrl.back() != '/') {
+            overrideUrl.push_back('/');
+        }
+        return overrideUrl;
+    }
+    return API_BASE_URL;
 }
 
-// TODO [TV5] Tạo HttpClient("VocabApp/2.0 (C++ console dictionary)", effectiveTimeoutSeconds(modelName) * 1000);
-//   POST tới apiBaseUrl() + modelName + ":generateContent" với header {"x-goog-api-key", getApiKey()}.
 HttpResponse GeminiClient::postGenerateContent(const std::string& body, const std::string& modelName) const {
-    (void)body; (void)modelName;
-    return HttpResponse::transportFailure("TODO [TV5]: postGenerateContent");
+    HttpClient client("VocabApp/2.0 (C++ console dictionary)", effectiveTimeoutSeconds(modelName) * 1000);
+    std::string url = apiBaseUrl() + modelName + ":generateContent";
+    return client.postJson(url, {{"x-goog-api-key", getApiKey()}}, body);
 }
 
-// TODO [TV5] Gửi tới 1 model, có thử lại. Lặp tối đa 5 lần:
-//   1. response = postGenerateContent(buildRequestBody(prompt, schemaVariant), modelName).
-//   2. Lỗi mạng -> return false.
-//   3. HTTP 400 && schemaVariant < 2 && isSchemaRelatedError(extractApiErrorMessage(body)) -> ++schemaVariant, thử lại.
-//   4. HTTP 500/502/503/504 và attempt < 2 -> pauseMilliseconds(1500 * (attempt + 1)), thử lại.
-//   5. Trường hợp khác -> dừng vòng lặp.
-//   Trả về response.isHttpSuccess(). (schemaVariant truyền theo tham chiếu để ghi nhớ dạng đã chạy được.)
 bool GeminiClient::sendWithRetries(const std::string& prompt, const std::string& modelName, int& schemaVariant,
                                    HttpResponse& response) const {
-    (void)prompt; (void)modelName; (void)schemaVariant;
-    response = HttpResponse::transportFailure("TODO [TV5]: sendWithRetries");
-    return false;
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        response = postGenerateContent(buildRequestBody(prompt, schemaVariant), modelName);
+        if (!response.isTransportSuccess()) {
+            return false;
+        }
+
+        int status = response.getStatusCode();
+        if (status == 400 && schemaVariant < 2 &&
+            isSchemaRelatedError(extractApiErrorMessage(response.getBody()))) {
+            ++schemaVariant;
+            continue;
+        }
+        if ((status == 500 || status == 502 || status == 503 || status == 504) && attempt < 2) {
+            pauseMilliseconds(1500 * (attempt + 1));
+            continue;
+        }
+        break;
+    }
+    return response.isHttpSuccess();
 }
 
 // ======================================================================
 // GeminiClient - xử lý phản hồi
 // ======================================================================
 
-// TODO [TV5] Lấy thông báo lỗi từ body dạng {"error": {"message": "...", "status": "..."}}:
-//   có message -> (status rỗng ? message : status + ": " + message);
-//   không phải JSON -> 300 cột đầu của body (trim + truncateToWidth).
 std::string GeminiClient::extractApiErrorMessage(const std::string& body) {
-    (void)body;
-    return ""; // TODO [TV5]
+    JsonValue root;
+    std::string parseError;
+    if (JsonValue::parse(body, root, parseError) && root.isObject()) {
+        const JsonValue& errObj = root.get("error");
+        if (errObj.isObject()) {
+            std::string msg = StringUtils::trim(errObj.get("message").asString(""));
+            std::string status = StringUtils::trim(errObj.get("status").asString(""));
+            if (!msg.empty()) {
+                return status.empty() ? msg : (status + ": " + msg);
+            }
+        }
+    }
+    return StringUtils::truncateToWidth(StringUtils::trim(body), 300);
 }
 
-// TODO [TV5] true nếu toLower(apiMessage) chứa 1 trong các chuỗi:
-//   "responsejsonschema", "response_json_schema", "responseformat", "response_format",
-//   "unknown name", "cannot find field", "schema".
 bool GeminiClient::isSchemaRelatedError(const std::string& apiMessage) {
-    (void)apiMessage;
-    return false; // TODO [TV5]
+    std::string lower = StringUtils::toLower(apiMessage);
+    const char* patterns[] = {
+        "responsejsonschema",
+        "response_json_schema",
+        "responseformat",
+        "response_format",
+        "unknown name",
+        "cannot find field",
+        "schema"
+    };
+    for (const char* p : patterns) {
+        if (lower.find(p) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
 }
 
-// TODO [TV5] Thông báo lỗi HTTP dễ hiểu (song ngữ), kèm apiMessage:
-//   400/401/403 có "api key not valid" hoặc "api_key_invalid" -> "API key không hợp lệ - hãy kiểm tra lại..."
-//   401, 403 -> "Không có quyền truy cập (key bị hạn chế hoặc chưa bật Gemini API)"
-//   404      -> "Không tìm thấy model \"<model>\" - hãy đổi model trong menu Cài đặt Gemini"
-//   429      -> có "limit: 0" hoặc "free_tier": model không dùng được với gói miễn phí (gợi ý bật billing / chọn Flash);
-//               ngược lại: "Vượt hạn mức sử dụng (quota/rate limit) - hãy thử lại sau"
-//   500/502/503/504 -> "Máy chủ Gemini đang bận hoặc lỗi - thử lại sau (HTTP <code>)"
-//   khác     -> "Lỗi Gemini API (HTTP <code>)"
 std::string GeminiClient::describeHttpError(const HttpResponse& response, const std::string& modelName) const {
-    (void)response; (void)modelName;
-    return ""; // TODO [TV5]
+    int code = response.getStatusCode();
+    std::string apiMessage = extractApiErrorMessage(response.getBody());
+    std::string lower = StringUtils::toLower(apiMessage);
+
+    std::string summary;
+    if ((code == 400 || code == 401 || code == 403) &&
+        (lower.find("api key not valid") != std::string::npos ||
+         lower.find("api_key_invalid") != std::string::npos)) {
+        summary = "API key không hợp lệ - hãy kiểm tra lại trong menu Cài đặt Gemini / "
+                  "Invalid API key - please check your Gemini settings";
+    } else if (code == 401 || code == 403) {
+        summary = "Không có quyền truy cập (key bị hạn chế hoặc chưa bật Gemini API) / "
+                  "Access denied (restricted key or Gemini API disabled)";
+    } else if (code == 404) {
+        summary = "Không tìm thấy model \"" + modelName +
+                  "\" - hãy đổi model trong menu Cài đặt Gemini / Model not found";
+    } else if (code == 429) {
+        if (lower.find("limit: 0") != std::string::npos ||
+            lower.find("free_tier") != std::string::npos) {
+            summary = "Model \"" + modelName +
+                      "\" không dùng được với gói miễn phí (limit: 0) - hãy bật billing hoặc chọn model Flash / "
+                      "Model unavailable on free tier";
+        } else {
+            summary = "Vượt hạn mức sử dụng (quota/rate limit) - hãy thử lại sau / "
+                      "Quota or rate limit exceeded - please try again later";
+        }
+    } else if (code == 500 || code == 502 || code == 503 || code == 504) {
+        summary = "Máy chủ Gemini đang bận hoặc lỗi - thử lại sau (HTTP " + std::to_string(code) +
+                  ") / Gemini server busy or unavailable";
+    } else {
+        summary = "Lỗi Gemini API (HTTP " + std::to_string(code) + ") / Gemini API error";
+    }
+
+    if (!apiMessage.empty()) {
+        summary += "\nChi tiết / Detail: " + apiMessage;
+    }
+    return summary;
 }
 
-// TODO [TV5] Lấy phần text trả lời từ JSON phản hồi Gemini:
-//   1. promptFeedback.blockReason khác rỗng -> problem = "Yêu cầu bị bộ lọc an toàn chặn (<lý do>)", return "".
-//   2. candidates không phải mảng hoặc rỗng -> problem = "Gemini không trả về kết quả nào", return "".
-//   3. Ghép text của mọi phần tử candidates[0].content.parts, BỎ QUA phần có "thought": true (phần "suy nghĩ").
-//   4. Text rỗng -> xét finishReason: "MAX_TOKENS" -> bị cắt do giới hạn token;
-//      SAFETY / RECITATION / PROHIBITED_CONTENT / BLOCKLIST / SPII -> nội dung bị chặn;
-//      khác -> "Gemini trả về nội dung rỗng (finishReason=...)". return "".
-//   5. Trả về text.
 std::string GeminiClient::extractCandidateText(const JsonValue& root, std::string& problem) {
-    (void)root;
-    problem = "TODO [TV5]: extractCandidateText";
-    return "";
+    problem.clear();
+
+    std::string blockReason = StringUtils::trim(root.get("promptFeedback").get("blockReason").asString(""));
+    if (!blockReason.empty()) {
+        problem = "Yêu cầu bị bộ lọc an toàn chặn (" + blockReason + ") / Blocked by safety filter";
+        return "";
+    }
+
+    const JsonValue& candidates = root.get("candidates");
+    if (!candidates.isArray() || candidates.size() == 0) {
+        problem = "Gemini không trả về kết quả nào / Gemini returned no candidates";
+        return "";
+    }
+
+    const JsonValue& firstCandidate = candidates.at(0);
+    const JsonValue& parts = firstCandidate.get("content").get("parts");
+    std::string text;
+    if (parts.isArray()) {
+        for (const JsonValue& part : parts.items()) {
+            if (part.get("thought").asBool(false)) {
+                continue;
+            }
+            text += part.get("text").asString("");
+        }
+    }
+
+    if (StringUtils::trim(text).empty()) {
+        std::string finishReason = StringUtils::trim(firstCandidate.get("finishReason").asString(""));
+        if (finishReason == "MAX_TOKENS") {
+            problem = "Kết quả từ Gemini bị cắt do giới hạn token (MAX_TOKENS) / Output truncated (MAX_TOKENS)";
+        } else if (finishReason == "SAFETY" || finishReason == "RECITATION" ||
+                   finishReason == "PROHIBITED_CONTENT" || finishReason == "BLOCKLIST" ||
+                   finishReason == "SPII") {
+            problem = "Nội dung phản hồi bị chặn (" + finishReason + ") / Response blocked (" + finishReason + ")";
+        } else {
+            problem = "Gemini trả về nội dung rỗng (finishReason=" +
+                      (finishReason.empty() ? std::string("unknown") : finishReason) + ")";
+        }
+        return "";
+    }
+
+    return text;
 }
 
-// TODO [TV5] Làm sạch text AI trả về để parse JSON:
-//   trim; nếu bắt đầu bằng "```" (markdown code fence) -> bỏ dòng đầu và phần từ "```" cuối cùng;
-//   sau đó cắt từ dấu '{' đầu tiên tới '}' cuối cùng (nếu có). trim lần nữa.
 std::string GeminiClient::stripCodeFences(const std::string& text) {
-    return text; // TODO [TV5]
+    std::string s = StringUtils::trim(text);
+    if (StringUtils::startsWith(s, "```")) {
+        size_t firstNewline = s.find('\n');
+        if (firstNewline != std::string::npos) {
+            s = s.substr(firstNewline + 1);
+        } else {
+            s.clear();
+        }
+        size_t lastFence = s.rfind("```");
+        if (lastFence != std::string::npos) {
+            s = s.substr(0, lastFence);
+        }
+    }
+
+    size_t firstBrace = s.find('{');
+    size_t lastBrace = s.rfind('}');
+    if (firstBrace != std::string::npos && lastBrace != std::string::npos && lastBrace >= firstBrace) {
+        s = s.substr(firstBrace, lastBrace - firstBrace + 1);
+    }
+    return StringUtils::trim(s);
 }
 
-// TODO [TV5] Tạo Word* từ object JSON Gemini trả về (KHÔNG tin tưởng dữ liệu ngoài - phải làm sạch, giới hạn độ dài):
-//   1. english = cleanField(entry, "english", 100), vietnamese = cleanField(..., 400); một trong 2 rỗng -> nullptr.
-//   2. pronunciation (80): rỗng -> "/.../"; không bắt đầu bằng '/' hoặc '[' -> bọc thành "/.../".
-//   3. example (400) rỗng -> "(Gemini không cung cấp ví dụ / no example provided)"; example_vi (400).
-//   4. synonyms: mỗi phần tử sanitizeField + đổi ';' thành ','; bỏ rỗng, bỏ trùng với english, bỏ trùng nhau
-//      (không phân biệt hoa thường), tối đa 6 phần tử, mỗi phần tử <= 60 cột.
-//   5. category viết hoa (std::transform + std::toupper):
-//        "TECHNICAL" -> new TechnicalTerm(..., domain (rỗng -> "General Technical"), acronym (40), synonyms)
-//        "IDIOM"     -> new Idiom(..., literal_meaning (200), usage_context (rỗng -> "Daily Conversation"), synonyms)
-//        khác        -> new GeneralWord(..., part_of_speech (rỗng -> "Unknown"), antonym (60), synonyms)
-//   6. setExampleTranslation(exampleVi); setSource(WordSource::GeminiAI). Trả về word.
 Word* GeminiClient::buildWordFromEntry(const JsonValue& entry) {
-    (void)entry;
-    return nullptr; // TODO [TV5]
+    std::string english = cleanField(entry, "english", 100);
+    std::string vietnamese = cleanField(entry, "vietnamese", 400);
+    if (english.empty() || vietnamese.empty()) {
+        return nullptr;
+    }
+
+    std::string pronunciation = cleanField(entry, "pronunciation", 80);
+    if (pronunciation.empty()) {
+        pronunciation = "/.../";
+    } else if (pronunciation.front() != '/' && pronunciation.front() != '[') {
+        pronunciation = "/" + pronunciation + "/";
+    }
+
+    std::string example = cleanField(entry, "example", 400);
+    if (example.empty()) {
+        example = "(Gemini không cung cấp ví dụ / no example provided)";
+    }
+    std::string exampleVi = cleanField(entry, "example_vi", 400);
+
+    std::vector<std::string> synonyms;
+    std::string englishLower = StringUtils::toLower(english);
+    const JsonValue& synArray = entry.get("synonyms");
+    if (synArray.isArray()) {
+        for (const JsonValue& item : synArray.items()) {
+            if (synonyms.size() >= 6) {
+                break;
+            }
+            std::string syn = StringUtils::sanitizeField(item.asString(""));
+            std::replace(syn.begin(), syn.end(), ';', ',');
+            syn = StringUtils::truncateToWidth(StringUtils::trim(syn), 60);
+            if (syn.empty()) {
+                continue;
+            }
+            std::string synLower = StringUtils::toLower(syn);
+            if (synLower == englishLower) {
+                continue;
+            }
+            bool duplicate = false;
+            for (const auto& existing : synonyms) {
+                if (StringUtils::toLower(existing) == synLower) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                synonyms.push_back(syn);
+            }
+        }
+    }
+
+    std::string category = StringUtils::trim(entry.get("category").asString(""));
+    std::transform(category.begin(), category.end(), category.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+
+    Word* word = nullptr;
+    if (category == "TECHNICAL") {
+        std::string domain = cleanField(entry, "domain", 80);
+        if (domain.empty()) {
+            domain = "General Technical";
+        }
+        std::string acronym = cleanField(entry, "acronym", 40);
+        word = new TechnicalTerm(english, vietnamese, pronunciation, example, domain, acronym, synonyms);
+    } else if (category == "IDIOM") {
+        std::string literal = cleanField(entry, "literal_meaning", 200);
+        std::string context = cleanField(entry, "usage_context", 80);
+        if (context.empty()) {
+            context = "Daily Conversation";
+        }
+        word = new Idiom(english, vietnamese, pronunciation, example, literal, context, synonyms);
+    } else {
+        std::string pos = cleanField(entry, "part_of_speech", 60);
+        if (pos.empty()) {
+            pos = "Unknown";
+        }
+        std::string antonym = cleanField(entry, "antonym", 60);
+        word = new GeneralWord(english, vietnamese, pronunciation, example, pos, antonym, synonyms);
+    }
+
+    word->setExampleTranslation(exampleVi);
+    word->setSource(WordSource::GeminiAI);
+    return word;
 }
 
 // ======================================================================
 // GeminiClient - API công khai
 // ======================================================================
 
-// TODO [TV5] *** TRA TỪ VỚI MODEL CHÍNH + MODEL DỰ PHÒNG ***
-// THUẬT TOÁN:
-//   1. !isConfigured() -> failure("Chưa cấu hình Gemini API key ...", model).
-//      term = trim(query); rỗng -> failure("Từ cần tra đang trống ..."). Giới hạn term 120 cột (takeWidth).
-//   2. prompt = buildPrompt(term, direction).
-//   3. hasFallback = fallbackModel khác rỗng và khác model. now = steadyNowMs().
-//      useFallback = hasFallback && now < mainModelSkipUntilMs  (model chính vừa lỗi gần đây -> bỏ qua nó).
-//   4. Nếu KHÔNG bỏ qua model chính: variant = preferredSchemaVariant; ok = sendWithRetries(prompt, model, variant, response).
-//        ok -> preferredSchemaVariant = variant (ghi nhớ dạng request chạy được).
-//        lỗi và hasFallback -> chỉ chuyển sang dự phòng khi lỗi do CHÍNH model:
-//          HTTP 429: body chứa "limit: 0" (hết quota vĩnh viễn trong phiên) -> skipUntil = LLONG_MAX,
-//                    ngược lại skipUntil = now + 60 giây. Ghi mainModelSkipReason (hết quota).
-//          HTTP >= 500: skipUntil = now + 5 phút; lý do "đang quá tải hoặc lỗi máy chủ (HTTP x)".
-//          Lỗi mạng do timeout: skipUntil = now + 5 phút; lý do "không phản hồi sau N giây".
-//          -> useFallback = true.
-//   5. Nếu !ok && useFallback: tạo notice giải thích (đang tạm dùng model dự phòng vì ...);
-//      gửi bằng fallbackModel (variant bắt đầu từ 0); usedModel = fallbackModel.
-//   6. Kết quả: lỗi mạng -> failure(response.getErrorMessage()); HTTP lỗi -> failure(describeHttpError(...));
-//      thành công -> parseLookupResponse(response, usedModel). setNotice(notice). return.
 GeminiLookupResult GeminiClient::lookupWord(const std::string& query, LookupDirection direction) const {
-    (void)query; (void)direction;
-    return GeminiLookupResult::failure("TODO [TV5]: GeminiClient::lookupWord chưa được hiện thực", "");
+    if (!isConfigured()) {
+        return GeminiLookupResult::failure(
+            "Chưa cấu hình Gemini API key hợp lệ / Gemini API key is not configured.", model);
+    }
+
+    std::string term = StringUtils::trim(query);
+    if (term.empty()) {
+        return GeminiLookupResult::failure(
+            "Từ cần tra đang trống / Lookup term is empty.", model);
+    }
+    term = StringUtils::takeWidth(term, 120);
+
+    std::string prompt = buildPrompt(term, direction);
+
+    bool hasFallback = !fallbackModel.empty() && fallbackModel != model;
+    long long now = steadyNowMs();
+    bool useFallback = hasFallback && now < mainModelSkipUntilMs;
+    std::string notice;
+    if (useFallback) {
+        std::string reason = mainModelSkipReason.empty() ? "tạm không khả dụng" : mainModelSkipReason;
+        notice = "[i] Model chính (" + model + ") " + reason + " -> đang dùng model dự phòng: " + fallbackModel + ".";
+    }
+
+    HttpResponse response;
+    std::string usedModel = model;
+    bool ok = false;
+
+    if (!useFallback) {
+        int variant = preferredSchemaVariant;
+        ok = sendWithRetries(prompt, model, variant, response);
+        if (ok) {
+            preferredSchemaVariant = variant;
+        } else if (hasFallback) {
+            if (!response.isTransportSuccess() && response.isTimeout()) {
+                mainModelSkipUntilMs = steadyNowMs() + 5LL * 60LL * 1000LL;
+                mainModelSkipReason = "không phản hồi sau " + std::to_string(effectiveTimeoutSeconds(model)) + " giây";
+                useFallback = true;
+            } else if (response.isTransportSuccess()) {
+                int code = response.getStatusCode();
+                if (code == 429) {
+                    std::string lowerBody = StringUtils::toLower(response.getBody());
+                    if (lowerBody.find("limit: 0") != std::string::npos) {
+                        mainModelSkipUntilMs = LLONG_MAX;
+                        mainModelSkipReason = "hết quota (limit: 0)";
+                    } else {
+                        mainModelSkipUntilMs = steadyNowMs() + 60LL * 1000LL;
+                        mainModelSkipReason = "hết quota (HTTP 429)";
+                    }
+                    useFallback = true;
+                } else if (code >= 500) {
+                    mainModelSkipUntilMs = steadyNowMs() + 5LL * 60LL * 1000LL;
+                    mainModelSkipReason = "đang quá tải hoặc lỗi máy chủ (HTTP " + std::to_string(code) + ")";
+                    useFallback = true;
+                }
+            }
+        }
+    }
+
+    if (!ok && useFallback) {
+        notice = "[i] Model chính (" + model + ") " +
+                 (mainModelSkipReason.empty() ? "gặp lỗi" : mainModelSkipReason) +
+                 " -> đang tạm dùng model dự phòng: " + fallbackModel + ".";
+        int fbVariant = 0;
+        usedModel = fallbackModel;
+        ok = sendWithRetries(prompt, fallbackModel, fbVariant, response);
+    }
+
+    if (!response.isTransportSuccess()) {
+        GeminiLookupResult result = GeminiLookupResult::failure(response.getErrorMessage(), usedModel);
+        if (!notice.empty()) {
+            result.setNotice(notice);
+        }
+        return result;
+    }
+
+    if (!response.isHttpSuccess()) {
+        GeminiLookupResult result = GeminiLookupResult::failure(describeHttpError(response, usedModel), usedModel);
+        if (!notice.empty()) {
+            result.setNotice(notice);
+        }
+        return result;
+    }
+
+    GeminiLookupResult result = parseLookupResponse(response, usedModel);
+    if (!notice.empty()) {
+        result.setNotice(notice);
+    }
+    return result;
 }
 
-// TODO [TV5] Phân tích phản hồi thành công:
-//   1. Parse body; lỗi -> failure("Phản hồi không phải JSON hợp lệ: " + lỗi).
-//   2. modelVersion = root.get("modelVersion").asString(modelName).
-//   3. text = extractCandidateText(root, problem); rỗng -> failure(problem, modelVersion).
-//   4. Parse stripCodeFences(text) thành entry (phải là object); lỗi -> failure("Không đọc được dữ liệu Gemini trả về").
-//   5. entry.found == false -> notFound(modelVersion).
-//   6. created = buildWordFromEntry(entry); nullptr -> notFound; ngược lại success(created, modelVersion).
 GeminiLookupResult GeminiClient::parseLookupResponse(const HttpResponse& response, const std::string& modelName) const {
-    (void)response;
-    return GeminiLookupResult::failure("TODO [TV5]: parseLookupResponse", modelName);
+    JsonValue root;
+    std::string parseError;
+    if (!JsonValue::parse(response.getBody(), root, parseError)) {
+        return GeminiLookupResult::failure("Phản hồi không phải JSON hợp lệ: " + parseError, modelName);
+    }
+
+    std::string modelVersion = StringUtils::trim(root.get("modelVersion").asString(""));
+    if (modelVersion.empty()) {
+        modelVersion = modelName;
+    }
+
+    std::string problem;
+    std::string text = extractCandidateText(root, problem);
+    if (text.empty()) {
+        return GeminiLookupResult::failure(problem, modelVersion);
+    }
+
+    JsonValue entry;
+    std::string entryError;
+    if (!JsonValue::parse(stripCodeFences(text), entry, entryError) || !entry.isObject()) {
+        return GeminiLookupResult::failure("Không đọc được dữ liệu Gemini trả về: " + entryError, modelVersion);
+    }
+
+    if (!entry.get("found").asBool(false)) {
+        return GeminiLookupResult::notFound(modelVersion);
+    }
+
+    Word* created = buildWordFromEntry(entry);
+    if (created == nullptr) {
+        return GeminiLookupResult::notFound(modelVersion);
+    }
+
+    return GeminiLookupResult::success(created, modelVersion);
 }
 
-// TODO [TV5] Kiểm tra key + model bằng yêu cầu MIỄN PHÍ: GET apiBaseUrl() + model (header x-goog-api-key).
-//   Chưa cấu hình -> message = "Chưa có API key hợp lệ", false. Lỗi mạng -> message = lỗi, false.
-//   HTTP lỗi -> message = describeHttpError, false.
-//   Thành công -> đọc "displayName" trong body; message = "Kết nối thành công / Connected - model: <model> (<displayName>)"; true.
 bool GeminiClient::testConnection(std::string& message) const {
-    message = "TODO [TV5]: testConnection chưa được hiện thực";
-    return false;
+    if (!isConfigured()) {
+        message = "Chưa có API key hợp lệ / No valid API key configured.";
+        return false;
+    }
+
+    HttpClient client("VocabApp/2.0 (C++ console dictionary)", effectiveTimeoutSeconds(model) * 1000);
+    HttpResponse response = client.get(apiBaseUrl() + model, {{"x-goog-api-key", getApiKey()}});
+
+    if (!response.isTransportSuccess()) {
+        message = response.getErrorMessage();
+        return false;
+    }
+
+    if (!response.isHttpSuccess()) {
+        message = describeHttpError(response, model);
+        return false;
+    }
+
+    std::string displayName;
+    JsonValue root;
+    std::string parseError;
+    if (JsonValue::parse(response.getBody(), root, parseError) && root.isObject()) {
+        displayName = StringUtils::trim(root.get("displayName").asString(""));
+    }
+
+    message = "Kết nối thành công / Connected - model: " + model;
+    if (!displayName.empty()) {
+        message += " (" + displayName + ")";
+    }
+    return true;
 }

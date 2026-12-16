@@ -40,7 +40,22 @@ class GeminiLookupResult {
     //     GeminiLookupResult(GeminiLookupResult&& other) noexcept;             // cho phép move
     //     GeminiLookupResult& operator=(GeminiLookupResult&& other) noexcept;
     // ========================================================================
+private:
+    bool requestSucceeded;
+    bool wordFound;
+    std::string errorMessage;
+    std::string modelUsed;
+    std::string notice;
+    Word* word;
+
 public:
+    GeminiLookupResult();
+    ~GeminiLookupResult();
+    GeminiLookupResult(const GeminiLookupResult&) = delete;
+    GeminiLookupResult& operator=(const GeminiLookupResult&) = delete;
+    GeminiLookupResult(GeminiLookupResult&& other) noexcept;
+    GeminiLookupResult& operator=(GeminiLookupResult&& other) noexcept;
+
     static GeminiLookupResult failure(const std::string& message, const std::string& model);
     static GeminiLookupResult notFound(const std::string& model);
     static GeminiLookupResult success(Word* createdWord, const std::string& model);
@@ -76,6 +91,16 @@ class GeminiClient {
     // ========================================================================
 
 private:
+    std::string configPath;
+    std::string storedApiKey;
+    std::string model;
+    std::string fallbackModel;
+    bool autoLookup;
+    int timeoutSeconds;
+    mutable int preferredSchemaVariant;
+    mutable long long mainModelSkipUntilMs;
+    mutable std::string mainModelSkipReason;
+
     int effectiveTimeoutSeconds(const std::string& modelName) const;   // Pro models get at least 90 s
 
     std::string apiBaseUrl() const;   // GEMINI_API_BASE_URL (proxy/testing) or the official endpoint
@@ -98,6 +123,8 @@ public:
     static const char* const DEFAULT_MODEL;
     static const char* const DEFAULT_FALLBACK_MODEL;
     static const char* const API_BASE_URL;
+
+    explicit GeminiClient(const std::string& settingsPath = "data/gemini_config.json");
 
     bool loadSettings();
     bool saveSettings() const;

@@ -26,7 +26,16 @@ class HttpResponse {
     //     HttpResponse();                                             // lỗi mặc định, statusCode = 0
     //     HttpResponse(int status, const std::string& responseBody);  // phản hồi HTTP thật
     // ========================================================================
+private:
+    bool transportSucceeded;
+    bool timedOut;
+    int statusCode;
+    std::string body;
+    std::string errorMessage;
+
 public:
+    HttpResponse();
+    HttpResponse(int status, const std::string& responseBody);
     static HttpResponse transportFailure(const std::string& message, bool timeout = false);
 
     bool isTransportSuccess() const;
@@ -47,7 +56,12 @@ class HttpClient {
     // TODO [TV5] (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ:
     //     explicit HttpClient(const std::string& agent = "VocabApp/2.0", int timeoutMs = 45000);
     // ========================================================================
+private:
+    std::string userAgent;
+    int timeoutMilliseconds;
+
 public:
+    explicit HttpClient(const std::string& agent = "VocabApp/2.0", int timeoutMs = 45000);
     void setTimeoutMilliseconds(int timeoutMs);
     int getTimeoutMilliseconds() const;
 
