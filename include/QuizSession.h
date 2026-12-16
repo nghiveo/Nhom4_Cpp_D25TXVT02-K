@@ -15,19 +15,17 @@
 
 // Kết quả 1 câu trả lời (để in lịch sử cuối phiên).
 class QuizAnswerRecord {
-    // ========================================================================
-    // TODO [TV4] (1) THUỘC TÍNH trong vùng  private:
-    //   | wordPtr       | Word*        | Từ được hỏi (KHÔNG sở hữu - không delete)
-    //   | previousBox   | int          | Hộp Leitner trước khi trả lời
-    //   | newBox        | int          | Hộp Leitner sau khi trả lời
-    //   | wasCorrect    | bool         | Trả lời đúng hay sai
-    //   | userResponse  | std::string  | Câu trả lời người dùng đã nhập
-    //
-    // TODO [TV4] (2) CONSTRUCTOR / DESTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ:
-    //     QuizAnswerRecord(Word* w, int prevB, int newB, bool correct, const std::string& resp);
-    //     ~QuizAnswerRecord();
-    // ========================================================================
+private:
+    Word* wordPtr;
+    int previousBox;
+    int newBox;
+    bool wasCorrect;
+    std::string userResponse;
+
 public:
+    QuizAnswerRecord(Word* w, int prevB, int newB, bool correct, const std::string& resp);
+    ~QuizAnswerRecord();
+
     Word* getWord() const;
     int getPreviousBox() const;
     int getNewBox() const;
@@ -36,25 +34,19 @@ public:
 };
 
 class QuizSession {
-    // ========================================================================
-    // TODO [TV4] (1) THUỘC TÍNH trong vùng  private:
-    //   | dictionary      | DictionaryManager&               | Tham chiếu tới kho từ (không sở hữu)
-    //   | totalQuestions  | int                              | Số câu đã trả lời trong phiên
-    //   | correctAnswers  | int                              | Số câu đúng trong phiên
-    //   | answerHistory   | std::stack<QuizAnswerRecord>     | Lịch sử trả lời (mới nhất ở đỉnh)
-    //
-    // TODO [TV4] (2) CONSTRUCTOR / DESTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
-    //   (TV6 tạo: QuizSession session(dictionary);)
-    //     explicit QuizSession(DictionaryManager& dict);
-    //     ~QuizSession();
-    //   LƯU Ý: thuộc tính kiểu tham chiếu BẮT BUỘC khởi tạo trong member initializer list.
-    // ========================================================================
-
 private:
+    DictionaryManager& dictionary;
+    int totalQuestions;
+    int correctAnswers;
+    std::stack<QuizAnswerRecord> answerHistory;
+
     std::vector<Word*> selectLeitnerPriorityWords(size_t count, int targetBox = 0) const;
     std::string calculateLetterGrade(double percentage) const;
 
 public:
+    explicit QuizSession(DictionaryManager& dict);
+    ~QuizSession();
+
     int getTotalQuestions() const;
     int getCorrectAnswers() const;
     double getSessionScorePercentage() const;

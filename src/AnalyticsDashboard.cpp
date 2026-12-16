@@ -36,11 +36,10 @@
 #include <algorithm>
 #include <sstream>
 
-// TODO [TV4] Tham chiếu const PHẢI khởi tạo trong member initializer list.
-// >>> TODO [TV4] VIẾT ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/AnalyticsDashboard.h:
-//       AnalyticsDashboard::AnalyticsDashboard(const DictionaryManager& dict) : dictionary(dict) {}
-//       và destructor:  AnalyticsDashboard::~AnalyticsDashboard() {}
-//     (Ở file .cpp KHÔNG ghi lại giá trị mặc định của tham số như = {} hay = 1.)
+AnalyticsDashboard::AnalyticsDashboard(const DictionaryManager& dict)
+    : dictionary(dict) {}
+
+AnalyticsDashboard::~AnalyticsDashboard() {}
 
 // TODO [TV4] Tạo thanh tiến độ dạng text, độ dài barWidth ký tự bên trong cặp [ ].
 // YÊU CẦU:

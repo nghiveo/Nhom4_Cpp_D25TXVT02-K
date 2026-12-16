@@ -53,33 +53,28 @@
 //  QuizAnswerRecord - lưu kết quả 1 câu trả lời (để in lịch sử cuối phiên)
 // ============================================================================
 
-// TODO [TV4] Gán 5 thuộc tính bằng member initializer list:
-//   wordPtr = w, previousBox = prevB, newBox = newB, wasCorrect = correct, userResponse = resp.
-// >>> TODO [TV4] VIẾT ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/QuizSession.h:
-//       QuizAnswerRecord::QuizAnswerRecord(Word* w, int prevB, int newB, bool correct, const std::string& resp) : wordPtr(w), ... {}
-//       LƯU Ý destructor KHÔNG delete wordPtr (thuộc DictionaryManager):  QuizAnswerRecord::~QuizAnswerRecord() {}
-//     (Ở file .cpp KHÔNG ghi lại giá trị mặc định của tham số như = {} hay = 1.)
+QuizAnswerRecord::QuizAnswerRecord(Word* w, int prevB, int newB, bool correct, const std::string& resp)
+    : wordPtr(w), previousBox(prevB), newBox(newB), wasCorrect(correct), userResponse(resp) {}
 
-// TODO [TV4] 5 getter trả về đúng thuộc tính.
-Word* QuizAnswerRecord::getWord() const { return nullptr; /* TODO [TV4] */ }
-int QuizAnswerRecord::getPreviousBox() const { return 1; /* TODO [TV4] */ }
-int QuizAnswerRecord::getNewBox() const { return 1; /* TODO [TV4] */ }
-bool QuizAnswerRecord::isCorrect() const { return false; /* TODO [TV4] */ }
-std::string QuizAnswerRecord::getUserResponse() const { return ""; /* TODO [TV4] */ }
+QuizAnswerRecord::~QuizAnswerRecord() {}
+
+Word* QuizAnswerRecord::getWord() const { return wordPtr; }
+int QuizAnswerRecord::getPreviousBox() const { return previousBox; }
+int QuizAnswerRecord::getNewBox() const { return newBox; }
+bool QuizAnswerRecord::isCorrect() const { return wasCorrect; }
+std::string QuizAnswerRecord::getUserResponse() const { return userResponse; }
 
 // ============================================================================
 //  QuizSession
 // ============================================================================
 
-// TODO [TV4] Gán tham chiếu dictionary = dict, totalQuestions = 0, correctAnswers = 0.
-//   Tham chiếu BẮT BUỘC phải khởi tạo trong member initializer list.
-// >>> TODO [TV4] VIẾT ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/QuizSession.h:
-//       QuizSession::QuizSession(DictionaryManager& dict) : dictionary(dict), totalQuestions(0), correctAnswers(0) {}
-//       và destructor:  QuizSession::~QuizSession() {}
-//     (Ở file .cpp KHÔNG ghi lại giá trị mặc định của tham số như = {} hay = 1.)
+QuizSession::QuizSession(DictionaryManager& dict)
+    : dictionary(dict), totalQuestions(0), correctAnswers(0) {}
 
-int QuizSession::getTotalQuestions() const { return 0; /* TODO [TV4] */ }
-int QuizSession::getCorrectAnswers() const { return 0; /* TODO [TV4] */ }
+QuizSession::~QuizSession() {}
+
+int QuizSession::getTotalQuestions() const { return totalQuestions; }
+int QuizSession::getCorrectAnswers() const { return correctAnswers; }
 
 // TODO [TV4] Điểm phiên học (%): totalQuestions == 0 -> 0.0; ngược lại correct / total * 100 (ép double).
 double QuizSession::getSessionScorePercentage() const {
