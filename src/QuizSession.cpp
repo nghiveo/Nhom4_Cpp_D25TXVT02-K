@@ -76,121 +76,546 @@ QuizSession::~QuizSession() {}
 int QuizSession::getTotalQuestions() const { return totalQuestions; }
 int QuizSession::getCorrectAnswers() const { return correctAnswers; }
 
-// TODO [TV4] Điểm phiên học (%): totalQuestions == 0 -> 0.0; ngược lại correct / total * 100 (ép double).
 double QuizSession::getSessionScorePercentage() const {
-    return 0.0; // TODO [TV4]
+    if (totalQuestions == 0) {
+        return 0.0;
+    }
+    return static_cast<double>(correctAnswers) / static_cast<double>(totalQuestions) * 100.0;
 }
 
-// TODO [TV4] Xếp loại theo % (so sánh lần lượt từ cao xuống):
-//   >= 90 -> "A+ (Xuất sắc / Master)"
-//   >= 80 -> "A  (Giỏi / Excellent)"
-//   >= 70 -> "B  (Khá / Good)"
-//   >= 50 -> "C  (Trung bình / Fair)"
-//   còn lại -> "D  (Cần ôn tập thêm / Needs review)"
 std::string QuizSession::calculateLetterGrade(double percentage) const {
-    (void)percentage;
-    return ""; // TODO [TV4]
+    if (percentage >= 90.0) {
+        return "A+ (Xuất sắc / Master)";
+    }
+    if (percentage >= 80.0) {
+        return "A  (Giỏi / Excellent)";
+    }
+    if (percentage >= 70.0) {
+        return "B  (Khá / Good)";
+    }
+    if (percentage >= 50.0) {
+        return "C  (Trung bình / Fair)";
+    }
+    return "D  (Cần ôn tập thêm / Needs review)";
 }
 
-// TODO [TV4] *** THUẬT TOÁN CHỌN TỪ ƯU TIÊN THEO LEITNER ***
-// Chọn tối đa `count` từ để hỏi. targetBox trong [1,5] -> chỉ lấy từ của hộp đó; khác -> toàn bộ kho.
-// THUẬT TOÁN (phải nhanh với 100.000+ từ):
-//   1. pool = targetBox hợp lệ ? dictionary.getWordsByLeitnerBox(targetBox) : dictionary.getAllWords().
-//      pool rỗng -> trả về rỗng.
-//   2. Tạo bộ sinh số ngẫu nhiên std::mt19937 với seed = thời gian hiện tại
-//      (std::chrono::system_clock::now().time_since_epoch().count()).
-//   3. Duyệt pool 1 lần (O(N)), chia 2 nhóm:
-//        candidates : từ ĐÃ HỌC (attemptCount > 0 hoặc leitnerBox > 1)
-//        unstudied  : từ chưa học lần nào
-//   4. std::shuffle(candidates) để thứ tự câu hỏi không lặp lại giữa các lần.
-//   5. Lấy mẫu ngẫu nhiên sampleCount = min(unstudied.size(), max(count * 2, 100)) từ trong unstudied
-//      (std::uniform_int_distribution), thêm vào candidates nếu chưa có.
-//      -> KHÔNG cần sắp xếp cả 100.000 từ mới.
-//   6. std::stable_sort(candidates) với lambda: hộp Leitner TĂNG dần; cùng hộp thì
-//      getAccuracyRate() TĂNG dần (từ hay sai lên trước).
-//   7. Nếu candidates.size() > count -> resize(count). Trả về candidates.
 std::vector<Word*> QuizSession::selectLeitnerPriorityWords(size_t count, int targetBox) const {
-    (void)count; (void)targetBox;
-    return {}; // TODO [TV4]
+    if (count == 0) {
+        return {};
+    }
+
+    std::vector<Word*> filteredPool;
+    const std::vector<Word*>* poolPtr = nullptr;
+    if (targetBox >= 1 && targetBox <= 5) {
+        filteredPool = dictionary.getWordsByLeitnerBox(targetBox);
+        poolPtr = &filteredPool;
+    } else {
+        poolPtr = &dictionary.getAllWords();
+    }
+
+    const std::vector<Word*>& pool = *poolPtr;
+    if (pool.empty()) {
+        return {};
+    }
+
+    const auto seed = static_cast<std::mt19937::result_type>(
+        std::chrono::system_clock::now().time_since_epoch().count());
+    std::mt19937 rng(seed);
+
+    std::vector<Word*> candidates;
+    std::vector<Word*> unstudied;
+    for (Word* w : pool) {
+        if (w == nullptr) {
+            continue;
+        }
+        if (w->getAttemptCount() > 0 || w->getLeitnerBox() > 1) {
+            candidates.push_back(w);
+        } else {
+            unstudied.push_back(w);
+        }
+    }
+
+    std::shuffle(candidates.begin(), candidates.end(), rng);
+
+    if (!unstudied.empty()) {
+        const size_t minDesired = (count > unstudied.size() / 2)
+            ? unstudied.size()
+            : std::max(count * 2, static_cast<size_t>(100));
+        const size_t sampleCount = std::min(unstudied.size(), minDesired);
+        candidates.reserve(candidates.size() + sampleCount);
+
+        for (size_t i = 0; i < sampleCount; ++i) {
+            std::uniform_int_distribution<size_t> dist(i, unstudied.size() - 1);
+            const size_t pick = dist(rng);
+            std::swap(unstudied[i], unstudied[pick]);
+            candidates.push_back(unstudied[i]);
+        }
+    }
+
+    std::stable_sort(candidates.begin(), candidates.end(), [](const Word* a, const Word* b) {
+        if (a->getLeitnerBox() != b->getLeitnerBox()) {
+            return a->getLeitnerBox() < b->getLeitnerBox();
+        }
+        return a->getAccuracyRate() < b->getAccuracyRate();
+    });
+
+    if (candidates.size() > count) {
+        candidates.resize(count);
+    }
+    return candidates;
 }
 
-// TODO [TV4] *** CHẾ ĐỘ 1: FLASHCARD TỰ ĐÁNH GIÁ (Leitner) ***
-// YÊU CẦU:
-//   1. cards = selectLeitnerPriorityWords(cardCount, filterBox). Rỗng -> in
-//      "[!] Không có từ vựng nào trong hộp Leitner này để ôn tập / No words in this Leitner box." rồi return.
-//   2. Reset totalQuestions = correctAnswers = 0 và làm rỗng answerHistory.
-//   3. Với mỗi thẻ (từ) current:
-//      a. clearScreen; printTitle("ÔN TẬP LEITNER - FLASHCARD TỰ ĐÁNH GIÁ");
-//         dòng trạng thái "Thẻ / Card i/N | Hộp hiện tại / Current box: b/5" (+ thông tin lọc hộp nếu filterBox > 0).
-//      b. MẶT TRƯỚC: tiếng Anh + phát âm, loại từ (getCategoryBilingual), gợi ý (getStudyHint).
-//      c. Chờ người dùng nhấn ENTER để lật thẻ; nếu gõ 'q' -> thông báo kết thúc sớm và thoát vòng lặp.
-//         (std::getline thất bại - hết input - thì return ngay.)
-//      d. MẶT SAU: current->displayDetailed()   (Polymorphism - mỗi loại từ hiển thị khác nhau).
-//      e. Menu tự đánh giá: [1] Đã nhớ rõ (lên hộp min(5, box+1)) | [2] Chưa nhớ / Quên (về hộp 1) | [0] Kết thúc.
-//         - "0": displaySessionSummary() rồi return.
-//         - "1"/"2": prevBox = box hiện tại; current->recordReviewResult(nhớ?); newBox = box mới;
-//                    totalQuestions++; nhớ thì correctAnswers++; in thông báo kết quả (box cũ -> box mới);
-//                    answerHistory.push(QuizAnswerRecord(current, prevBox, newBox, nhớ?, "Remembered"/"Forgot")).
-//         - Nhập khác: "[!] Vui lòng nhập 1, 2 hoặc 0" và hỏi lại.
-//   4. Hết thẻ (hoặc thoát bằng 'q') -> displaySessionSummary().
 void QuizSession::runFlashcardSelfAssessment(size_t cardCount, int filterBox) {
-    (void)cardCount; (void)filterBox;
-    std::cout << "\n  [TODO - TV4] Chức năng ôn tập flashcard Leitner chưa được hiện thực.\n";
+    std::vector<Word*> cards = selectLeitnerPriorityWords(cardCount, filterBox);
+    if (cards.empty()) {
+        std::cout << "\n  [!] Không có từ vựng nào trong hộp Leitner này để ôn tập / No words in this Leitner box.\n";
+        return;
+    }
+
+    totalQuestions = 0;
+    correctAnswers = 0;
+    answerHistory = std::stack<QuizAnswerRecord>();
+
+    for (size_t i = 0; i < cards.size(); ++i) {
+        Word* current = cards[i];
+        if (current == nullptr) {
+            continue;
+        }
+
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("ÔN TẬP LEITNER - FLASHCARD TỰ ĐÁNH GIÁ");
+
+        std::string status = "Thẻ / Card " + std::to_string(i + 1) + "/" + std::to_string(cards.size()) +
+                             " | Hộp hiện tại / Current box: " + std::to_string(current->getLeitnerBox()) + "/5";
+        if (filterBox >= 1 && filterBox <= 5) {
+            status += " | Lọc hộp / Filter box: " + std::to_string(filterBox);
+        }
+        MenuRenderer::printTextLine(status);
+        MenuRenderer::printBorder('-');
+
+        std::string wordDisplay = current->getEnglish();
+        if (!current->getPronunciation().empty()) {
+            wordDisplay += "  " + current->getPronunciation();
+        }
+        MenuRenderer::printTextLine("MẶT TRƯỚC / FRONT:");
+        MenuRenderer::printTextLine("  Từ / Word    : " + wordDisplay);
+        MenuRenderer::printTextLine("  Loại / Type  : " + current->getCategoryBilingual());
+        MenuRenderer::printTextLine("  Gợi ý / Hint : " + current->getStudyHint());
+        MenuRenderer::printBorder('=');
+
+        std::cout << "  Nhấn [ENTER] để lật thẻ (hoặc gõ 'q' / '0' để kết thúc sớm) / Press [ENTER] to flip ('q'/'0' to quit): ";
+        std::string flipInput;
+        if (!std::getline(std::cin, flipInput)) {
+            if (totalQuestions > 0) {
+                displaySessionSummary();
+            }
+            return;
+        }
+
+        const std::string flipLower = StringUtils::toLower(flipInput);
+        if (flipLower == "q" || flipLower == "0") {
+            std::cout << "\n  [i] Kết thúc phiên ôn tập sớm / Ending study session early.\n";
+            break;
+        }
+
+        std::cout << "\n";
+        current->displayDetailed();
+
+        const int prevBox = current->getLeitnerBox();
+        const int nextIfRemembered = std::min(5, prevBox + 1);
+        std::cout << "\n  Tự đánh giá mức độ ghi nhớ / Self-assessment:\n";
+        std::cout << "    [1] Đã nhớ rõ / Remembered (Lên hộp / Up to box " << nextIfRemembered << ")\n";
+        std::cout << "    [2] Chưa nhớ / Quên / Forgot (Về hộp 1 / Back to box 1)\n";
+        std::cout << "    [0] Kết thúc phiên ôn tập / End session\n";
+
+        while (true) {
+            std::cout << "  >> Chọn đánh giá (1, 2 hoặc 0) / Choose (1, 2 or 0): ";
+            std::string choice;
+            if (!std::getline(std::cin, choice)) {
+                if (totalQuestions > 0) {
+                    displaySessionSummary();
+                }
+                return;
+            }
+
+            const std::string trimmed = StringUtils::toLower(choice);
+            if (trimmed == "0" || trimmed == "q") {
+                displaySessionSummary();
+                return;
+            }
+            if (trimmed == "1" || trimmed == "2") {
+                const bool remembered = (trimmed == "1");
+                current->recordReviewResult(remembered);
+                const int newBox = current->getLeitnerBox();
+
+                ++totalQuestions;
+                if (remembered) {
+                    ++correctAnswers;
+                    std::cout << "  [v] Tốt lắm! / Great! Hộp / Box: " << prevBox << " -> " << newBox << "\n";
+                } else {
+                    std::cout << "  [i] Cần ôn thêm / Keep practicing! Hộp / Box: " << prevBox << " -> " << newBox << "\n";
+                }
+
+                answerHistory.push(QuizAnswerRecord(
+                    current, prevBox, newBox, remembered, remembered ? "Remembered" : "Forgot"));
+                break;
+            }
+
+            std::cout << "  [!] Vui lòng nhập 1, 2 hoặc 0 / Please enter 1, 2 or 0.\n";
+        }
+    }
+
+    displaySessionSummary();
 }
 
-// TODO [TV4] *** CHẾ ĐỘ 2: TRẮC NGHIỆM 4 ĐÁP ÁN, TỰ CHẤM ĐIỂM ***
-// YÊU CẦU:
-//   1. Kho < 4 từ -> in "[!] Cần ít nhất 4 từ vựng để tạo câu hỏi 4 đáp án ..." và return.
-//   2. quizWords = selectLeitnerPriorityWords(questionCount, 0); reset điểm + answerHistory.
-//   3. Với mỗi target:
-//      a. TẠO ĐÁP ÁN NHIỄU (distractor): options = {target}; chọn ngẫu nhiên phần tử trong getAllWords()
-//         bằng uniform_int_distribution, thêm nếu chưa có, cho tới khi đủ 4 (tối đa 100 lần thử để tránh treo).
-//         -> O(1) mỗi lần chọn, không duyệt cả kho.
-//      b. std::shuffle(options); tìm correctIndex = vị trí của target trong options.
-//      c. Tiêu đề: "TRẮC NGHIỆM ANH -> VIỆT" hoặc "TRẮC NGHIỆM VIỆT -> ANH"; dòng trạng thái
-//         "Câu / Question i/N | <loại từ> | Hộp / Box b".
-//      d. englishToVietnamese == true : hỏi nghĩa của từ tiếng Anh, 4 lựa chọn là nghĩa tiếng Việt
-//            (cắt ngắn 68 cột bằng StringUtils::truncateToWidth).
-//         false : hiển thị nghĩa Việt (wrapText 70 cột), 4 lựa chọn là từ tiếng Anh + phát âm.
-//         Luôn in gợi ý getStudyHint(). Nhãn đáp án [A] [B] [C] [D] = 'A' + chỉ số.
-//      e. Đọc đáp án (không phân biệt hoa thường). 'q' -> thông báo dừng sớm, displaySessionSummary(), return.
-//         Hợp lệ khi là 1 ký tự a..d và nằm trong số đáp án. Không hợp lệ -> báo lỗi, hỏi lại.
-//      f. Chấm: isCorrect = (đáp án chọn == 'A' + correctIndex). Gọi target->recordReviewResult(isCorrect),
-//         cập nhật điểm, in "[CHÍNH XÁC! / CORRECT!]" hoặc "[SAI! / WRONG!]" + đáp án đúng.
-//         In thêm câu ví dụ và bản dịch (nếu có). Push QuizAnswerRecord (userResponse = chữ cái đã chọn).
-//      g. "Nhấn [ENTER] để tiếp tục".
-//   4. Hết câu -> displaySessionSummary().
 void QuizSession::runMultipleChoiceQuiz(size_t questionCount, bool englishToVietnamese) {
-    (void)questionCount; (void)englishToVietnamese;
-    std::cout << "\n  [TODO - TV4] Chức năng trắc nghiệm chưa được hiện thực.\n";
+    const std::vector<Word*>& allWords = dictionary.getAllWords();
+    if (allWords.size() < 4) {
+        std::cout << "\n  [!] Cần ít nhất 4 từ vựng để tạo câu hỏi 4 đáp án / Need at least 4 words for a 4-option quiz.\n";
+        return;
+    }
+
+    std::vector<Word*> quizWords = selectLeitnerPriorityWords(questionCount, 0);
+    if (quizWords.empty()) {
+        std::cout << "\n  [!] Từ điển đang trống / Dictionary is empty.\n";
+        return;
+    }
+
+    totalQuestions = 0;
+    correctAnswers = 0;
+    answerHistory = std::stack<QuizAnswerRecord>();
+
+    const auto seed = static_cast<std::mt19937::result_type>(
+        std::chrono::system_clock::now().time_since_epoch().count());
+    std::mt19937 rng(seed);
+    std::uniform_int_distribution<size_t> wordDist(0, allWords.size() - 1);
+
+    for (size_t i = 0; i < quizWords.size(); ++i) {
+        Word* target = quizWords[i];
+        if (target == nullptr) {
+            continue;
+        }
+
+        std::vector<Word*> options;
+        options.reserve(4);
+        options.push_back(target);
+
+        int attempts = 0;
+        while (options.size() < 4 && attempts < 100) {
+            ++attempts;
+            Word* candidate = allWords[wordDist(rng)];
+            if (candidate == nullptr) {
+                continue;
+            }
+            if (std::find(options.begin(), options.end(), candidate) != options.end()) {
+                continue;
+            }
+
+            if (attempts < 50) {
+                bool duplicateText = false;
+                const std::string candText = englishToVietnamese
+                    ? StringUtils::toLower(candidate->getVietnamese())
+                    : StringUtils::toLower(candidate->getEnglish());
+                for (const Word* existing : options) {
+                    const std::string existText = englishToVietnamese
+                        ? StringUtils::toLower(existing->getVietnamese())
+                        : StringUtils::toLower(existing->getEnglish());
+                    if (candText == existText) {
+                        duplicateText = true;
+                        break;
+                    }
+                }
+                if (duplicateText) {
+                    continue;
+                }
+            }
+
+            options.push_back(candidate);
+        }
+
+        if (options.size() < 4) {
+            for (Word* candidate : allWords) {
+                if (options.size() >= 4) {
+                    break;
+                }
+                if (candidate != nullptr &&
+                    std::find(options.begin(), options.end(), candidate) == options.end()) {
+                    options.push_back(candidate);
+                }
+            }
+        }
+
+        std::shuffle(options.begin(), options.end(), rng);
+
+        size_t correctIndex = 0;
+        for (size_t idx = 0; idx < options.size(); ++idx) {
+            if (options[idx] == target) {
+                correctIndex = idx;
+                break;
+            }
+        }
+
+        StringUtils::clearScreen();
+        if (englishToVietnamese) {
+            MenuRenderer::printTitle("TRẮC NGHIỆM ANH -> VIỆT / MULTIPLE CHOICE (EN -> VI)");
+        } else {
+            MenuRenderer::printTitle("TRẮC NGHIỆM VIỆT -> ANH / MULTIPLE CHOICE (VI -> EN)");
+        }
+
+        const std::string status = "Câu / Question " + std::to_string(i + 1) + "/" + std::to_string(quizWords.size()) +
+                                   " | " + target->getCategoryBilingual() +
+                                   " | Hộp / Box " + std::to_string(target->getLeitnerBox());
+        MenuRenderer::printTextLine(status);
+        MenuRenderer::printBorder('-');
+
+        if (englishToVietnamese) {
+            std::string promptWord = target->getEnglish();
+            if (!target->getPronunciation().empty()) {
+                promptWord += "  " + target->getPronunciation();
+            }
+            MenuRenderer::printTextLine("Chọn nghĩa tiếng Việt đúng cho từ / Choose the Vietnamese meaning:");
+            MenuRenderer::printTextLine("  >> " + promptWord);
+            MenuRenderer::printTextLine("  Gợi ý / Hint: " + target->getStudyHint());
+            MenuRenderer::printBorder('-');
+
+            for (size_t idx = 0; idx < options.size(); ++idx) {
+                const char label = static_cast<char>('A' + idx);
+                const std::string meaning = StringUtils::truncateToWidth(options[idx]->getVietnamese(), 68);
+                MenuRenderer::printTextLine("[" + std::string(1, label) + "] " + meaning);
+            }
+        } else {
+            MenuRenderer::printTextLine("Chọn từ tiếng Anh đúng cho nghĩa / Choose the English word for:");
+            const std::vector<std::string> wrapped = StringUtils::wrapText(target->getVietnamese(), 70);
+            for (const std::string& line : wrapped) {
+                MenuRenderer::printTextLine("  " + line);
+            }
+            MenuRenderer::printTextLine("  Gợi ý / Hint: " + target->getStudyHint());
+            MenuRenderer::printBorder('-');
+
+            for (size_t idx = 0; idx < options.size(); ++idx) {
+                const char label = static_cast<char>('A' + idx);
+                std::string optText = options[idx]->getEnglish();
+                if (!options[idx]->getPronunciation().empty()) {
+                    optText += "  " + options[idx]->getPronunciation();
+                }
+                MenuRenderer::printTextLine("[" + std::string(1, label) + "] " + optText);
+            }
+        }
+        MenuRenderer::printBorder('=');
+
+        size_t chosenIndex = 0;
+        while (true) {
+            std::cout << "  >> Chọn đáp án (A-D) hoặc 'q'/'0' để thoát / Answer (A-D) or 'q'/'0' to quit: ";
+            std::string rawAnswer;
+            if (!std::getline(std::cin, rawAnswer)) {
+                displaySessionSummary();
+                return;
+            }
+
+            const std::string lower = StringUtils::toLower(rawAnswer);
+            if (lower == "q" || lower == "0") {
+                std::cout << "\n  [i] Dừng bài kiểm tra sớm / Stopping quiz early.\n";
+                displaySessionSummary();
+                return;
+            }
+
+            if (lower.size() == 1 && lower[0] >= 'a') {
+                const size_t idx = static_cast<size_t>(lower[0] - 'a');
+                if (idx < options.size()) {
+                    chosenIndex = idx;
+                    break;
+                }
+            }
+
+            std::cout << "  [!] Nhập không hợp lệ. Vui lòng nhập A, B, C hoặc D (hoặc 'q' để thoát) / Invalid input.\n";
+        }
+
+        const char chosenLetter = static_cast<char>('A' + chosenIndex);
+        const char correctLetter = static_cast<char>('A' + correctIndex);
+        const bool isCorrect = (chosenIndex == correctIndex);
+
+        const int prevBox = target->getLeitnerBox();
+        target->recordReviewResult(isCorrect);
+        const int newBox = target->getLeitnerBox();
+
+        ++totalQuestions;
+        if (isCorrect) {
+            ++correctAnswers;
+            std::cout << "\n  [CHÍNH XÁC! / CORRECT!] " << target->getEnglish()
+                      << " = " << target->getVietnamese() << "\n";
+        } else {
+            std::cout << "\n  [SAI! / WRONG!] Đáp án đúng / Correct answer: [" << correctLetter << "] "
+                      << (englishToVietnamese ? target->getVietnamese() : target->getEnglish()) << "\n";
+        }
+        std::cout << "  Hộp Leitner / Leitner box: " << prevBox << " -> " << newBox << "\n";
+
+        if (!target->getExampleSentence().empty()) {
+            std::cout << "  Ví dụ / Example: " << target->getExampleSentence() << "\n";
+            if (!target->getExampleTranslation().empty()) {
+                std::cout << "  Dịch / Trans.  : " << target->getExampleTranslation() << "\n";
+            }
+        }
+
+        answerHistory.push(QuizAnswerRecord(
+            target, prevBox, newBox, isCorrect, std::string(1, chosenLetter)));
+
+        std::cout << "\n  Nhấn [ENTER] để tiếp tục / Press [ENTER] to continue...";
+        std::string pauseLine;
+        if (!std::getline(std::cin, pauseLine)) {
+            break;
+        }
+    }
+
+    displaySessionSummary();
 }
 
-// TODO [TV4] *** CHẾ ĐỘ 3: GÕ TỪ CHỦ ĐỘNG (Active Recall) Việt -> Anh ***
-// YÊU CẦU:
-//   1. quizWords = selectLeitnerPriorityWords(questionCount, 0); rỗng -> báo "từ điển đang trống" và return.
-//   2. Reset điểm + answerHistory.
-//   3. Với mỗi target: tiêu đề "GÕ TỪ CHỦ ĐỘNG: NGHĨA VIỆT -> TỪ TIẾNG ANH"; hiển thị nghĩa tiếng Việt,
-//      gợi ý, ký tự đầu tiên của đáp án (StringUtils::takeWidth(eng, 1)) và độ dài (StringUtils::displayWidth).
-//   4. Đọc câu trả lời (trim). 'q' -> thông báo kết thúc sớm, thoát vòng lặp.
-//   5. isCorrect = toLower(nhập) == toLower(english). recordReviewResult(isCorrect); cập nhật điểm.
-//      Đúng -> "[CHÍNH XÁC! / CORRECT!]" + box cũ -> mới. Sai -> "[CHƯA ĐÚNG! / NOT QUITE!]" + đáp án,
-//      câu ví dụ, bản dịch, "Hộp / Box: x -> 1".
-//   6. Push QuizAnswerRecord (userResponse = chuỗi đã gõ); "Nhấn [ENTER] để tiếp tục".
-//   7. Kết thúc -> displaySessionSummary().
 void QuizSession::runTypingQuiz(size_t questionCount) {
-    (void)questionCount;
-    std::cout << "\n  [TODO - TV4] Chức năng gõ từ chủ động chưa được hiện thực.\n";
+    std::vector<Word*> quizWords = selectLeitnerPriorityWords(questionCount, 0);
+    if (quizWords.empty()) {
+        std::cout << "\n  [!] Từ điển đang trống / Dictionary is empty.\n";
+        return;
+    }
+
+    totalQuestions = 0;
+    correctAnswers = 0;
+    answerHistory = std::stack<QuizAnswerRecord>();
+
+    for (size_t i = 0; i < quizWords.size(); ++i) {
+        Word* target = quizWords[i];
+        if (target == nullptr) {
+            continue;
+        }
+
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("GÕ TỪ CHỦ ĐỘNG: NGHĨA VIỆT -> TỪ TIẾNG ANH");
+
+        const std::string status = "Câu / Question " + std::to_string(i + 1) + "/" + std::to_string(quizWords.size()) +
+                                   " | " + target->getCategoryBilingual() +
+                                   " | Hộp / Box " + std::to_string(target->getLeitnerBox());
+        MenuRenderer::printTextLine(status);
+        MenuRenderer::printBorder('-');
+
+        MenuRenderer::printTextLine("Nghĩa tiếng Việt / Vietnamese meaning:");
+        const std::vector<std::string> wrapped = StringUtils::wrapText(target->getVietnamese(), 70);
+        for (const std::string& line : wrapped) {
+            MenuRenderer::printTextLine("  " + line);
+        }
+
+        const std::string english = target->getEnglish();
+        const std::string firstChar = StringUtils::takeWidth(english, 1);
+        const size_t wordLen = StringUtils::displayWidth(english);
+
+        MenuRenderer::printTextLine("Gợi ý / Hint      : " + target->getStudyHint());
+        MenuRenderer::printTextLine("Gợi ý từ / Letters: Bắt đầu bằng '" + firstChar +
+                                    "' | Độ dài / Length: " + std::to_string(wordLen) + " ký tự");
+        MenuRenderer::printBorder('=');
+
+        std::string userAnswer;
+        bool exitEarly = false;
+        while (true) {
+            std::cout << "  >> Gõ từ tiếng Anh (hoặc 'q'/'0' để kết thúc sớm) / Type English word ('q'/'0' to quit): ";
+            std::string rawInput;
+            if (!std::getline(std::cin, rawInput)) {
+                exitEarly = true;
+                break;
+            }
+
+            const std::string trimmed = StringUtils::trim(rawInput);
+            if (trimmed.empty()) {
+                std::cout << "  [!] Vui lòng nhập từ tiếng Anh (hoặc 'q' để thoát) / Please enter a word.\n";
+                continue;
+            }
+
+            const std::string lower = StringUtils::toLower(trimmed);
+            if (lower == "q" || lower == "0") {
+                std::cout << "\n  [i] Kết thúc bài kiểm tra sớm / Ending typing quiz early.\n";
+                exitEarly = true;
+                break;
+            }
+
+            userAnswer = trimmed;
+            break;
+        }
+
+        if (exitEarly) {
+            break;
+        }
+
+        const bool isCorrect = (StringUtils::toLower(userAnswer) == StringUtils::toLower(english));
+        const int prevBox = target->getLeitnerBox();
+        target->recordReviewResult(isCorrect);
+        const int newBox = target->getLeitnerBox();
+
+        ++totalQuestions;
+        if (isCorrect) {
+            ++correctAnswers;
+            std::cout << "\n  [CHÍNH XÁC! / CORRECT!] " << english;
+            if (!target->getPronunciation().empty()) {
+                std::cout << "  " << target->getPronunciation();
+            }
+            std::cout << "\n  Hộp / Box: " << prevBox << " -> " << newBox << "\n";
+        } else {
+            std::cout << "\n  [CHƯA ĐÚNG! / NOT QUITE!] Đáp án đúng / Correct answer: " << english;
+            if (!target->getPronunciation().empty()) {
+                std::cout << "  " << target->getPronunciation();
+            }
+            std::cout << "\n";
+            if (!target->getExampleSentence().empty()) {
+                std::cout << "  Ví dụ / Example: " << target->getExampleSentence() << "\n";
+                if (!target->getExampleTranslation().empty()) {
+                    std::cout << "  Dịch / Trans.  : " << target->getExampleTranslation() << "\n";
+                }
+            }
+            std::cout << "  Hộp / Box: " << prevBox << " -> " << newBox << "\n";
+        }
+
+        answerHistory.push(QuizAnswerRecord(target, prevBox, newBox, isCorrect, userAnswer));
+
+        std::cout << "\n  Nhấn [ENTER] để tiếp tục / Press [ENTER] to continue...";
+        std::string pauseLine;
+        if (!std::getline(std::cin, pauseLine)) {
+            break;
+        }
+    }
+
+    displaySessionSummary();
 }
 
-// TODO [TV4] Bảng tổng kết cuối phiên.
-// YÊU CẦU:
-//   1. clearScreen; printTitle("KẾT QUẢ PHIÊN HỌC / KIỂM TRA").
-//   2. totalQuestions == 0 -> in "Chưa có câu hỏi nào được hoàn thành..." ; printBorder('='); return.
-//   3. In: Tổng số câu, Số câu đúng, Số câu sai, Tỷ lệ chính xác (1 chữ số thập phân + "%"),
-//      Xếp loại (calculateLetterGrade).
-//   4. "LỊCH SỬ TRẢ LỜI (MỚI -> CŨ)": COPY answerHistory sang stack tạm (hàm là const), rồi top()/pop()
-//      và in mỗi dòng: " 1. [ĐÚNG / RIGHT] cat (Hộp / Box 2 -> 3)"  hoặc  "[SAI / WRONG]  ...".
-//   5. printBorder('=').
 void QuizSession::displaySessionSummary() const {
-    // TODO [TV4]
+    StringUtils::clearScreen();
+    MenuRenderer::printTitle("KẾT QUẢ PHIÊN HỌC / KIỂM TRA");
+
+    if (totalQuestions == 0) {
+        MenuRenderer::printTextLine("Chưa có câu hỏi nào được hoàn thành / No questions completed.");
+        MenuRenderer::printBorder('=');
+        return;
+    }
+
+    const int wrongAnswers = totalQuestions - correctAnswers;
+    const double percentage = getSessionScorePercentage();
+    std::ostringstream pctStream;
+    pctStream << std::fixed << std::setprecision(1) << percentage << "%";
+
+    MenuRenderer::printTextLine("Tổng số câu / Total questions : " + std::to_string(totalQuestions));
+    MenuRenderer::printTextLine("Số câu đúng / Correct answers : " + std::to_string(correctAnswers));
+    MenuRenderer::printTextLine("Số câu sai  / Wrong answers   : " + std::to_string(wrongAnswers));
+    MenuRenderer::printTextLine("Tỷ lệ chính xác / Accuracy    : " + pctStream.str());
+    MenuRenderer::printTextLine("Xếp loại / Letter grade       : " + calculateLetterGrade(percentage));
+    MenuRenderer::printBorder('-');
+    MenuRenderer::printTextLine("LỊCH SỬ TRẢ LỜI (MỚI -> CŨ) / ANSWER HISTORY (NEWEST -> OLDEST):");
+
+    std::stack<QuizAnswerRecord> historyCopy = answerHistory;
+    int index = 1;
+    while (!historyCopy.empty()) {
+        const QuizAnswerRecord& rec = historyCopy.top();
+        const std::string wordText = (rec.getWord() != nullptr) ? rec.getWord()->getEnglish() : "(unknown)";
+        const std::string statusTag = rec.isCorrect() ? "[ĐÚNG / RIGHT]" : "[SAI / WRONG] ";
+        const std::string entry = " " + std::to_string(index++) + ". " + statusTag + " " + wordText +
+                                  " (Hộp / Box " + std::to_string(rec.getPreviousBox()) + " -> " +
+                                  std::to_string(rec.getNewBox()) + ")";
+        MenuRenderer::printTextLine(entry);
+        historyCopy.pop();
+    }
+
+    MenuRenderer::printBorder('=');
 }

@@ -41,79 +41,211 @@ AnalyticsDashboard::AnalyticsDashboard(const DictionaryManager& dict)
 
 AnalyticsDashboard::~AnalyticsDashboard() {}
 
-// TODO [TV4] Tạo thanh tiến độ dạng text, độ dài barWidth ký tự bên trong cặp [ ].
-// YÊU CẦU:
-//   1. total <= 0 -> "[" + barWidth dấu '.' + "]".
-//   2. filled = (int)(count / total * barWidth)  (tính bằng double).
-//   3. Nếu count > 0 mà filled == 0 -> filled = 1 (để nhóm nhỏ vẫn nhìn thấy được).
-//   4. Kẹp filled vào [0, barWidth]. Kết quả = "[" + filled dấu '#' + phần còn lại dấu '.' + "]".
-// VÍ DỤ: buildProgressBar(5, 20, 10) -> "[##........]"
 std::string AnalyticsDashboard::buildProgressBar(int count, int total, int barWidth) const {
-    (void)count; (void)total; (void)barWidth;
-    return "[]"; // TODO [TV4]
+    if (barWidth <= 0) {
+        return "[]";
+    }
+    if (total <= 0) {
+        return "[" + std::string(static_cast<size_t>(barWidth), '.') + "]";
+    }
+
+    const double ratio = static_cast<double>(count) / static_cast<double>(total);
+    int filled = static_cast<int>(ratio * static_cast<double>(barWidth));
+    if (count > 0 && filled == 0) {
+        filled = 1;
+    }
+    filled = std::clamp(filled, 0, barWidth);
+
+    return "[" + std::string(static_cast<size_t>(filled), '#') +
+           std::string(static_cast<size_t>(barWidth - filled), '.') + "]";
 }
 
-// TODO [TV4] Tổng getAttemptCount() của mọi từ (bỏ qua nullptr).
 int AnalyticsDashboard::computeTotalAttempts() const {
-    return 0; // TODO [TV4]
+    int total = 0;
+    for (const Word* w : dictionary.getAllWords()) {
+        if (w != nullptr) {
+            total += w->getAttemptCount();
+        }
+    }
+    return total;
 }
 
-// TODO [TV4] Tổng getCorrectCount() của mọi từ.
 int AnalyticsDashboard::computeTotalCorrect() const {
-    return 0; // TODO [TV4]
+    int total = 0;
+    for (const Word* w : dictionary.getAllWords()) {
+        if (w != nullptr) {
+            total += w->getCorrectCount();
+        }
+    }
+    return total;
 }
 
-// TODO [TV4] Độ chính xác tổng (%): tổng lượt = 0 -> 0.0; ngược lại tổng đúng / tổng lượt * 100.
 double AnalyticsDashboard::computeOverallAccuracy() const {
-    return 0.0; // TODO [TV4]
+    const int totalAttempts = computeTotalAttempts();
+    if (totalAttempts <= 0) {
+        return 0.0;
+    }
+    const int totalCorrect = computeTotalCorrect();
+    return static_cast<double>(totalCorrect) / static_cast<double>(totalAttempts) * 100.0;
 }
 
-// TODO [TV4] Lọc các từ có isWeakWord() == true, sau đó std::sort bằng lambda:
-//   leitnerBox tăng dần; cùng hộp thì getAccuracyRate() tăng dần.
 std::vector<Word*> AnalyticsDashboard::identifyWeakWords() const {
-    return {}; // TODO [TV4]
+    std::vector<Word*> weakWords;
+    for (Word* w : dictionary.getAllWords()) {
+        if (w != nullptr && w->isWeakWord()) {
+            weakWords.push_back(w);
+        }
+    }
+
+    std::sort(weakWords.begin(), weakWords.end(), [](const Word* a, const Word* b) {
+        if (a->getLeitnerBox() != b->getLeitnerBox()) {
+            return a->getLeitnerBox() < b->getLeitnerBox();
+        }
+        return a->getAccuracyRate() < b->getAccuracyRate();
+    });
+
+    return weakWords;
 }
 
-// TODO [TV4] Các từ đã thành thạo = các từ đang ở hộp 5 (dictionary.getWordsByLeitnerBox(5)).
 std::vector<Word*> AnalyticsDashboard::identifyMasteredWords() const {
-    return {}; // TODO [TV4]
+    return dictionary.getWordsByLeitnerBox(5);
 }
 
-// TODO [TV4] In phân bổ 5 hộp Leitner.
-// YÊU CẦU:
-//   1. printTitle("PHÂN BỔ HỘP GHI NHỚ LEITNER (HỘP 1-5)", '-').
-//   2. Nhãn 5 hộp:
-//        "Hộp 1 Mới, ôn mỗi ngày / New, daily", "Hộp 2 Sơ cấp, 2 ngày / Every 2 days",
-//        "Hộp 3 Trung cấp, 4 ngày / Every 4 days", "Hộp 4 Nâng cao, hằng tuần / Weekly",
-//        "Hộp 5 Thành thạo / Mastered"
-//   3. Mỗi hộp 1 dòng: fitWidth(nhãn, 38) + " " + buildProgressBar(count, tổng, 14) + " "
-//      + padLeft(formatThousands(count), 7) + " (" + phần trăm (1 số lẻ, setw(5)) + "%)".
-//   4. printBorder('-').
 void AnalyticsDashboard::renderLeitnerBoxOverview() const {
-    // TODO [TV4]
+    MenuRenderer::printTitle("PHÂN BỔ HỘP GHI NHỚ LEITNER (HỘP 1-5)", '-');
+
+    const std::string labels[5] = {
+        "Hộp 1 Mới, ôn mỗi ngày / New, daily",
+        "Hộp 2 Sơ cấp, 2 ngày / Every 2 days",
+        "Hộp 3 Trung cấp, 4 ngày / Every 4 days",
+        "Hộp 4 Nâng cao, hằng tuần / Weekly",
+        "Hộp 5 Thành thạo / Mastered"
+    };
+
+    const size_t totalWords = dictionary.getTotalWordCount();
+    for (int box = 1; box <= 5; ++box) {
+        const size_t count = dictionary.getWordsByLeitnerBox(box).size();
+        const double pct = (totalWords == 0)
+            ? 0.0
+            : (static_cast<double>(count) / static_cast<double>(totalWords) * 100.0);
+
+        std::ostringstream pctStream;
+        pctStream << std::fixed << std::setprecision(1) << std::setw(5) << pct;
+
+        const std::string line =
+            StringUtils::fitWidth(labels[box - 1], 38) + " " +
+            buildProgressBar(static_cast<int>(count), static_cast<int>(totalWords), 14) + " " +
+            StringUtils::padLeft(StringUtils::formatThousands(count), 7) + " (" +
+            pctStream.str() + "%)";
+
+        MenuRenderer::printTextLine(line);
+    }
+
+    MenuRenderer::printBorder('-');
 }
 
-// TODO [TV4] In báo cáo từ yếu.
-// YÊU CẦU:
-//   1. printTitle("DANH SÁCH TỪ YẾU CẦN ƯU TIÊN ÔN TẬP", '-'); in tiêu chí
-//      "hộp Leitner <= 2 hoặc độ chính xác < 60%".
-//   2. Không có từ yếu -> in lời khen "Tuyệt vời! Hiện không có từ nào trong nhóm yếu..." và return.
-//   3. Dòng tiêu đề bảng: STT (4 cột) | English (26) | Loại/Type (12) | Hộp/Box (9) | Đúng/Thử - Accuracy.
-//   4. In tối đa 30 dòng; cột cuối dạng "33.3% (1/3)".
-//   5. Nếu còn nhiều hơn 30 -> "... (Còn / plus N từ yếu khác / more weak words) ...".
 void AnalyticsDashboard::renderWeakWordsReport() const {
-    // TODO [TV4]
+    MenuRenderer::printTitle("DANH SÁCH TỪ YẾU CẦN ƯU TIÊN ÔN TẬP", '-');
+    MenuRenderer::printTextLine("Tiêu chí / Criteria: hộp Leitner <= 2 hoặc độ chính xác < 60%");
+
+    const std::vector<Word*> weakWords = identifyWeakWords();
+    if (weakWords.empty()) {
+        MenuRenderer::printTextLine(
+            "Tuyệt vời! Hiện không có từ nào trong nhóm yếu / Great! No weak words found.");
+        MenuRenderer::printBorder('-');
+        return;
+    }
+
+    MenuRenderer::printBorder('-');
+    const std::string header =
+        StringUtils::fitWidth("STT", 4) + " " +
+        StringUtils::fitWidth("English", 26) + " " +
+        StringUtils::fitWidth("Loại/Type", 12) + " " +
+        StringUtils::fitWidth("Hộp/Box", 9) + " Đúng/Thử - Accuracy";
+    MenuRenderer::printTextLine(header);
+    MenuRenderer::printBorder('-');
+
+    const size_t maxDisplay = 30;
+    const size_t displayCount = std::min(weakWords.size(), maxDisplay);
+    for (size_t i = 0; i < displayCount; ++i) {
+        const Word* w = weakWords[i];
+        if (w == nullptr) {
+            continue;
+        }
+
+        std::ostringstream accStream;
+        accStream << std::fixed << std::setprecision(1) << w->getAccuracyRate()
+                  << "% (" << w->getCorrectCount() << "/" << w->getAttemptCount() << ")";
+
+        const std::string row =
+            StringUtils::fitWidth(std::to_string(i + 1), 4) + " " +
+            StringUtils::fitWidth(w->getEnglish(), 26) + " " +
+            StringUtils::fitWidth(w->getCategoryCode(), 12) + " " +
+            StringUtils::fitWidth("Box " + std::to_string(w->getLeitnerBox()), 9) + " " +
+            accStream.str();
+        MenuRenderer::printTextLine(row);
+    }
+
+    if (weakWords.size() > maxDisplay) {
+        const size_t remaining = weakWords.size() - maxDisplay;
+        MenuRenderer::printTextLine(
+            "... (Còn / plus " + StringUtils::formatThousands(remaining) +
+            " từ yếu khác / more weak words) ...");
+    }
+
+    MenuRenderer::printBorder('-');
 }
 
-// TODO [TV4] In toàn bộ dashboard.
-// YÊU CẦU:
-//   1. printTitle("BẢNG ĐIỀU KHIỂN TIẾN ĐỘ & PHÂN TÍCH HỌC TẬP").
-//   2. Phần [1] TỔNG QUAN KHO TỪ VỰNG: tổng từ, số GENERAL, TECHNICAL, IDIOM
-//      (dictionary.getWordsByCategory(...).size()), số từ Gemini (countBySource(WordSource::GeminiAI)).
-//      Số lớn dùng StringUtils::formatThousands.
-//   3. Phần [2] HIỆU SUẤT HỌC TẬP: tổng lượt trả lời, lượt đúng, độ chính xác TB (1 số lẻ + "%"),
-//      thành thạo "x/tổng", cần cải thiện "y/tổng".
-//   4. Gọi tiếp renderLeitnerBoxOverview() và renderWeakWordsReport().
 void AnalyticsDashboard::renderFullDashboard() const {
-    std::cout << "\n  [TODO - TV4] Dashboard chưa được hiện thực.\n";
+    MenuRenderer::printTitle("BẢNG ĐIỀU KHIỂN TIẾN ĐỘ & PHÂN TÍCH HỌC TẬP");
+
+    const size_t totalWords = dictionary.getTotalWordCount();
+    const size_t generalCount = dictionary.getWordsByCategory("GENERAL").size();
+    const size_t technicalCount = dictionary.getWordsByCategory("TECHNICAL").size();
+    const size_t idiomCount = dictionary.getWordsByCategory("IDIOM").size();
+    const size_t geminiCount = dictionary.countBySource(WordSource::GeminiAI);
+
+    MenuRenderer::printTextLine("[1] TỔNG QUAN KHO TỪ VỰNG / VOCABULARY OVERVIEW");
+    MenuRenderer::printTextLine(
+        "  Tổng số từ / Total words           : " + StringUtils::formatThousands(totalWords));
+    MenuRenderer::printTextLine(
+        "  Từ thông dụng / General (GENERAL)  : " + StringUtils::formatThousands(generalCount));
+    MenuRenderer::printTextLine(
+        "  Thuật ngữ / Technical (TECHNICAL)  : " + StringUtils::formatThousands(technicalCount));
+    MenuRenderer::printTextLine(
+        "  Thành ngữ / Idiom (IDIOM)          : " + StringUtils::formatThousands(idiomCount));
+    MenuRenderer::printTextLine(
+        "  Nguồn Gemini AI / From Gemini AI   : " + StringUtils::formatThousands(geminiCount));
+
+    MenuRenderer::printBorder('-');
+
+    const int totalAttempts = computeTotalAttempts();
+    const int totalCorrect = computeTotalCorrect();
+    const double overallAccuracy = computeOverallAccuracy();
+    const size_t masteredCount = identifyMasteredWords().size();
+    const size_t weakCount = identifyWeakWords().size();
+
+    std::ostringstream accStream;
+    accStream << std::fixed << std::setprecision(1) << overallAccuracy << "%";
+
+    const std::string totalWordsText = StringUtils::formatThousands(totalWords);
+    MenuRenderer::printTextLine("[2] HIỆU SUẤT HỌC TẬP / LEARNING PERFORMANCE");
+    MenuRenderer::printTextLine(
+        "  Tổng lượt trả lời / Total attempts : " +
+        StringUtils::formatThousands(static_cast<size_t>(std::max(0, totalAttempts))));
+    MenuRenderer::printTextLine(
+        "  Tổng lượt đúng / Total correct     : " +
+        StringUtils::formatThousands(static_cast<size_t>(std::max(0, totalCorrect))));
+    MenuRenderer::printTextLine(
+        "  Độ chính xác TB / Overall accuracy : " + accStream.str());
+    MenuRenderer::printTextLine(
+        "  Từ thành thạo / Mastered (Box 5)   : " +
+        StringUtils::formatThousands(masteredCount) + "/" + totalWordsText);
+    MenuRenderer::printTextLine(
+        "  Từ yếu cần ôn / Weak words         : " +
+        StringUtils::formatThousands(weakCount) + "/" + totalWordsText);
+
+    renderLeitnerBoxOverview();
+    renderWeakWordsReport();
+    MenuRenderer::printBorder('=');
 }
