@@ -1,48 +1,3 @@
-/* ============================================================================
- * FILE   : src/GeminiClient.cpp
- * MODULE : GeminiLookupResult + GeminiClient - tra từ bằng Google Gemini API (REST)
- * CHỦ SỞ HỮU FILE (chỉ người này được sửa): THÀNH VIÊN 5 - Tính năng "Tra cứu thông minh bằng Gemini AI (mở rộng)"
- * ----------------------------------------------------------------------------
- * LUỒNG HOẠT ĐỘNG
- *   Người dùng tra 1 từ KHÔNG có trong kho cục bộ
- *     -> ConsoleUI::lookupWithGeminiFallback (TV5)
- *     -> GeminiClient::lookupWord(query, direction)
- *          1. buildPrompt         : tạo câu lệnh (prompt) cho AI
- *          2. buildRequestBody    : đóng gói JSON request + JSON Schema mô tả kết quả mong muốn
- *          3. postGenerateContent : POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent
- *                                   header "x-goog-api-key: <API key>"
- *          4. parseLookupResponse : đọc JSON trả về -> buildWordFromEntry -> tạo GeneralWord/TechnicalTerm/Idiom
- *     -> ConsoleUI thêm từ mới vào DictionaryManager, GeminiWordStore (TV3) lưu vào gemini_words.json.
- *
- * CẤU HÌNH (data/gemini_config.json - KHÔNG commit lên Git vì chứa API key; đã có trong .gitignore)
- *   { "_note": "...", "api_key": "", "model": "gemini-3.8-flash", "fallback_model": "gemini-3.5-flash-lite",
- *     "auto_lookup": true, "timeout_seconds": 30 }
- *   Thứ tự ưu tiên API key: biến môi trường GEMINI_API_KEY -> GOOGLE_API_KEY -> file cấu hình
- *   (key HỢP LỆ đầu tiên thắng).
- *
- * CÁC KỸ THUẬT CHỊU LỖI (resilience) CẦN CÀI ĐẶT
- *   - Retry có backoff khi máy chủ lỗi 5xx (chờ 1.5s, 3s).
- *   - Tự đổi "dạng" structured output (schemaVariant 0 -> 1 -> 2) khi API báo lỗi 400 liên quan schema.
- *   - Model dự phòng (fallback) khi model chính hết quota (429), quá tải (5xx) hoặc timeout;
- *     tạm "bỏ qua" model chính một thời gian (circuit breaker đơn giản).
- *
- * KIẾN THỨC C++17: move constructor / move assignment (noexcept), quyền sở hữu con trỏ
- *   (releaseWord), static const char* const, std::getenv, std::chrono::steady_clock,
- *   std::this_thread::sleep_for, mutable member, JsonValue (TV3), HttpClient (TV5).
- *
- * TIÊU CHÍ HOÀN THÀNH
- *   [ ] Có API key hợp lệ: tra "serendipity" trả về GeneralWord có nghĩa tiếng Việt có dấu.
- *   [ ] Tra chuỗi vô nghĩa "asdkjh" -> notFound, KHÔNG lưu gì.
- *   [ ] Không có mạng / key sai -> thông báo lỗi rõ ràng, chương trình không crash.
- *   [ ] Không có memory leak (GeminiLookupResult tự delete word nếu chưa releaseWord()).
- *
- * BƯỚC 0 (BẮT BUỘC): khai báo THUỘC TÍNH và CONSTRUCTOR/DESTRUCTOR trong include/GeminiClient.h theo mục TODO
- *   (đúng tên, đúng kiểu, đúng chữ ký) rồi mới định nghĩa ở file này. Chữ ký constructor là
- *   "hợp đồng" với các thành viên khác - sai chữ ký thì code của họ không biên dịch được.
- *
- * GIT: nhánh  feature/gemini-ai  -> Pull Request vào  dev.
- * ==========================================================================*/
-
 #include "../include/GeminiClient.h"
 #include "../include/StringUtils.h"
 #include "../include/FileUtils.h"
@@ -54,14 +9,12 @@
 #include <thread>
 #include <utility>
 
-// Hằng số cấu hình mặc định (giữ nguyên - không phải logic).
-const char* const GeminiClient::DEFAULT_MODEL = "gemini-3.8-flash";
+const char* const GeminiClient::DEFAULT_MODEL = "gemini-4-hydrogen";
 const char* const GeminiClient::DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const char* const GeminiClient::API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 namespace {
 
-// Nội dung "system instruction" gửi cho Gemini (văn bản cho sẵn - có thể dùng lại).
 const char* const SYSTEM_INSTRUCTION =
     "You are an accurate English-Vietnamese bilingual dictionary for Vietnamese learners of English. "
     "Always reply with ONE JSON object that follows the provided schema and nothing else. "
@@ -70,7 +23,6 @@ const char* const SYSTEM_INSTRUCTION =
     "(random letters, or a typo you cannot confidently correct), set \"found\" to false and leave the other "
     "string fields empty and the arrays empty.";
 
-// Quy tắc điền từng trường kết quả (văn bản cho sẵn - có thể dùng lại).
 const char* const LOOKUP_RULES =
     "Rules:\n"
     "- \"english\": the English headword in dictionary (base) form; lowercase unless it is a proper noun or an acronym. "

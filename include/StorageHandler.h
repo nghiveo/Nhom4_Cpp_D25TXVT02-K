@@ -1,10 +1,3 @@
-/* ============================================================================
- * FILE   : include/StorageHandler.h
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 3 (chỉ TV3 được sửa file này)
- * TÍNH NĂNG: Lưu trữ & Import/Export file TXT/CSV, sao lưu, nạp dữ liệu mẫu
- * HIỆN THỰC TẠI: src/StorageHandler.cpp
- * QUY ƯỚC CHUNG: xem đầu file include/Word.h (hàm public = hợp đồng, không được đổi).
- * ==========================================================================*/
 #ifndef STORAGE_HANDLER_H
 #define STORAGE_HANDLER_H
 
@@ -15,8 +8,7 @@
 // Persists LOCAL words to data/vocabulary_db.txt. Words that came from Google Gemini
 // are persisted separately as JSON by GeminiWordStore.
 class StorageHandler {
-    // ========================================================================
-    private:
+private:
 
     Word* parseLineToWord(const std::string& line) const;
     static std::string csvEscape(const std::string& field);
@@ -24,17 +16,8 @@ class StorageHandler {
 
 public:
     explicit StorageHandler(const std::string& filePath = "data/vocabulary_db.txt");
-    ~StorageHandler(); 
-    
-    // (1) THUỘC TÍNH trong vùng  private:
-    //   | defaultFilePath | std::string | Đường dẫn database mặc định, vd "data/vocabulary_db.txt"
-    //
-    // (2) CONSTRUCTOR / DESTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
-    //   (TV6 tạo đối tượng: StorageHandler storage("data/vocabulary_db.txt");)
-    //     explicit StorageHandler(const std::string& filePath = "data/vocabulary_db.txt");
-    //     ~StorageHandler();
-    // ========================================================================
-public:
+    ~StorageHandler();
+
     std::string getDefaultFilePath() const;
     void setDefaultFilePath(const std::string& filePath);
 

@@ -1,25 +1,3 @@
-/* ============================================================================
- * FILE   : src/GeminiConsoleUI.cpp
- * MODULE : GeminiConsoleUI - giao diện & luồng tra cứu Gemini AI trên console
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 5 - Tính năng "Tra cứu thông minh bằng Gemini AI (mở rộng)"
- * ----------------------------------------------------------------------------
- * VAI TRÒ
- *   Lớp này gói GeminiClient (TV5) + GeminiWordStore (TV3) và cung cấp cho ConsoleUI (TV6)
- *   các hàm public đã khai báo trong include/GeminiConsoleUI.h. ConsoleUI chỉ GỌI các hàm này.
- *
- * DÙNG CHUNG
- *   - Nhập liệu : ConsoleInput::promptYesNo / promptSecret / promptOptionalString / promptInt /
- *                 promptNonEmptyString / waitForEnter   (lớp của TV6)
- *   - Giao diện : MenuRenderer::printTitle / printTextLine / printItem / printBorder / choicePrompt,
- *                 MenuRenderer::INNER_WIDTH (lớp của TV6); StringUtils (TV2)
- *   - Thông báo : "[v]" thành công, "[!]" lỗi, "[i]" thông tin, "[*]" đang xử lý; song ngữ Việt / Anh.
- *
- * BƯỚC 0 (BẮT BUỘC): khai báo THUỘC TÍNH và CONSTRUCTOR trong include/GeminiConsoleUI.h theo mục TODO
- *   (đúng tên, đúng kiểu, đúng thứ tự, đúng chữ ký) rồi mới định nghĩa ở file này.
- *
- * GIT: nhánh  feature/gemini-ai  -> Pull Request vào  dev.
- * ==========================================================================*/
-
 #include "../include/GeminiConsoleUI.h"
 #include "../include/ConsoleInput.h"
 #include "../include/MenuRenderer.h"
@@ -296,21 +274,17 @@ void GeminiConsoleUI::showSettingsMenu() {
             }
             case 2: {
                 std::cout << "\n  Các model gợi ý:\n"
-                          << "    [1] gemini-3.8-flash (mặc định, nhanh)\n"
-                          << "    [2] gemini-3.6-flash\n"
-                          << "    [3] gemini-3.5-flash-lite (nhẹ, tiết kiệm quota)\n"
-                          << "    [4] gemini-pro-latest\n"
-                          << "    [5] gemini-3.1-pro-preview\n"
-                          << "    [6] Tự nhập tên model khác\n"
+                          << "    [1] gemini-4-hydrogen (mặc định, nhanh và chính xác)\n"
+                          << "    [2] gemini-3.5-flash-lite (nhẹ nhất, JSON)\n"
+                          << "    [3] gemini-3.8-flash (Flash thế hệ trước)\n"
+                          << "    [4] Tự nhập tên model khác\n"
                           << "    [0] Hủy\n";
-                int mChoice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 6), 0, 6);
+                int mChoice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 4), 0, 4);
                 std::string nextModel;
-                if (mChoice == 1) nextModel = "gemini-3.8-flash";
-                else if (mChoice == 2) nextModel = "gemini-3.6-flash";
-                else if (mChoice == 3) nextModel = "gemini-3.5-flash-lite";
-                else if (mChoice == 4) nextModel = "gemini-pro-latest";
-                else if (mChoice == 5) nextModel = "gemini-3.1-pro-preview";
-                else if (mChoice == 6) {
+                if (mChoice == 1) nextModel = "gemini-4-hydrogen";
+                else if (mChoice == 2) nextModel = "gemini-3.5-flash-lite";
+                else if (mChoice == 3) nextModel = "gemini-3.8-flash";
+                else if (mChoice == 4) {
                     nextModel = ConsoleInput::promptOptionalString("  >> Nhập tên model (Enter để hủy): ");
                 }
                 if (nextModel.empty()) {
@@ -366,8 +340,8 @@ void GeminiConsoleUI::showSettingsMenu() {
             }
             case 7: {
                 std::cout << "\n  Chọn model dự phòng:\n"
-                          << "    [1] gemini-3.5-flash-lite (mặc định)\n"
-                          << "    [2] gemini-3.8-flash\n"
+                          << "    [1] gemini-3.5-flash-lite (mặc định, nhẹ)\n"
+                          << "    [2] gemini-4-hydrogen\n"
                           << "    [3] Tắt model dự phòng (\"\")\n"
                           << "    [4] Tự nhập tên model khác\n"
                           << "    [0] Hủy\n";
@@ -378,7 +352,7 @@ void GeminiConsoleUI::showSettingsMenu() {
                 std::string nextFb;
                 bool validInput = true;
                 if (fbChoice == 1) nextFb = "gemini-3.5-flash-lite";
-                else if (fbChoice == 2) nextFb = "gemini-3.8-flash";
+                else if (fbChoice == 2) nextFb = "gemini-4-hydrogen";
                 else if (fbChoice == 3) nextFb = "";
                 else if (fbChoice == 4) {
                     nextFb = ConsoleInput::promptOptionalString("  >> Nhập tên model dự phòng (Enter = tắt): ");

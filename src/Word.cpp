@@ -313,7 +313,6 @@ std::string TechnicalTerm::serialize() const {
         + StringUtils::sanitizeField(exampleTranslation);
 }
 
-
 Idiom::Idiom(const std::string& eng,
              const std::string& vie,
              const std::string& pron,

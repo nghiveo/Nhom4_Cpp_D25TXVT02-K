@@ -1,13 +1,3 @@
-/* ============================================================================
- * FILE   : include/JsonValue.h
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 3 (chỉ TV3 được sửa file này)
- * TÍNH NĂNG: Mô hình JSON tối giản (DOM) + bộ phân tích JSON
- * HIỆN THỰC TẠI: src/JsonValue.cpp
- * QUY ƯỚC CHUNG: xem đầu file include/Word.h (hàm public = hợp đồng, không được đổi).
- * LƯU Ý: TV5 (GeminiClient) dùng NHIỀU constructor chuyển đổi ngầm định của lớp này, ví dụ
- *   entry.set("type", "string");  entry.set("maxItems", 5);  JsonValue(query).dump();
- *   -> TV3 nên làm phần constructor SỚM và tạo Pull Request riêng để TV5 dùng được.
- * ==========================================================================*/
 #ifndef JSON_VALUE_H
 #define JSON_VALUE_H
 
@@ -17,33 +7,8 @@
 // Giá trị JSON tối giản (không cần thư viện ngoài) / Minimal self-contained JSON DOM.
 // Object keys keep insertion order so saved files stay readable and stable between runs.
 
-    // Loại giá trị JSON (đã cho sẵn - dùng chung, KHÔNG sửa).
-    enum class Type { Null, Boolean, Number, String, Array, Object };
-
-    // ========================================================================
-    // (1) THUỘC TÍNH trong vùng  private:
-    //   | type          | Type                       | Loại giá trị hiện tại
-    //   | boolValue     | bool                       | Dùng khi type == Boolean
-    //   | numberValue   | double                     | Dùng khi type == Number (mọi số lưu dạng double)
-    //   | stringValue   | std::string                | Dùng khi type == String
-    //   | arrayItems    | std::vector<JsonValue>     | Các phần tử khi type == Array
-    //   | objectKeys    | std::vector<std::string>   | Các khóa khi type == Object (giữ thứ tự chèn)
-    //   | objectValues  | std::vector<JsonValue>     | Giá trị tương ứng với objectKeys (cùng chỉ số)
-    //
-    // (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ, KHÔNG dùng explicit
-    //   (cần chuyển đổi ngầm định để viết được  obj.set("key", "text")  hay  obj.set("n", 5))
-    //     JsonValue();                          // null
-    //     JsonValue(bool value);
-    //     JsonValue(int value);
-    //     JsonValue(long long value);
-    //     JsonValue(double value);
-    //     JsonValue(const char* value);
-    //     JsonValue(const std::string& value);
-    //   (Copy constructor / operator= dùng bản mặc định do trình biên dịch sinh - không cần viết.)
-    // ========================================================================
 class JsonValue {
 public:
-    // Loại giá trị JSON (đã cho sẵn - dùng chung, KHÔNG sửa).
     enum class Type { Null, Boolean, Number, String, Array, Object };
 
     JsonValue();
@@ -68,7 +33,6 @@ private:
     static void dumpString(std::string& out, const std::string& s);
     static void dumpNumber(std::string& out, double value);
 
-
 public:
     static JsonValue makeArray();
     static JsonValue makeObject();
@@ -84,19 +48,18 @@ public:
     bool asBool(bool fallback = false) const;
     double asNumber(double fallback = 0.0) const;
     int asInt(int fallback = 0) const;
-    // Strings are returned as-is; numbers/bools are converted to text; others -> fallback
     std::string asString(const std::string& fallback = "") const;
 
     // Array access
     size_t size() const;                              // array length or member count
     const JsonValue& at(size_t index) const;          // null when out of range
     const std::vector<JsonValue>& items() const;
-    void push(const JsonValue& value);                // converts null -> array
+    void push(const JsonValue& value);
 
     // Object access
     bool has(const std::string& key) const;
     const JsonValue& get(const std::string& key) const;  // null when missing
-    JsonValue& set(const std::string& key, const JsonValue& value); // converts null -> object
+    JsonValue& set(const std::string& key, const JsonValue& value);
     const std::vector<std::string>& keys() const;
 
     // indent < 0: compact single line; indent >= 0: pretty printed

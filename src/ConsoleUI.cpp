@@ -1,282 +1,650 @@
-/* ============================================================================
- * FILE   : src/ConsoleUI.cpp
- * MODULE : ConsoleUI - giao diện dòng lệnh: menu chính, menu con, ghép nối toàn hệ thống
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 6 - Tính năng "Giao diện CLI, điều hướng menu, kiểm tra đầu vào"
- *            (Chỉ TV6 sửa file này. Phần Gemini AI nằm ở lớp GeminiConsoleUI của TV5 - ở đây chỉ GỌI.)
- * ĐỀ BÀI  : Course Project - mục "User Experience & CLI": Interactive, formatted Console
- *           Interface with menu navigation, input validation, and clear status feedback.
- * ----------------------------------------------------------------------------
- * VAI TRÒ (tầng trình bày - Presentation layer)
- *   ConsoleUI là "nhạc trưởng": KHÔNG tự xử lý nghiệp vụ mà gọi đúng lớp chuyên trách:
- *     DictionaryManager (tra cứu, quản lý từ)            - TV2
- *     StorageHandler (lưu file TXT/CSV)                   - TV3
- *     QuizSession / AnalyticsDashboard (học, thống kê)    - TV4
- *     GeminiConsoleUI (tra AI, cài đặt Gemini, lưu JSON)  - TV5
- *     ConsoleInput / MenuRenderer (nhập liệu, vẽ khung)   - TV6
- *   -> Separation of Concerns (Abstraction & Modularity trong đề bài).
- *
- * CẤU TRÚC MENU CHÍNH (0-7)
- *   [1] Tra cứu từ điển song ngữ        -> handleLookupMenu()
- *   [2] Quản lý từ vựng & phân loại      -> handleWordManagementMenu()
- *   [3] Ôn tập Leitner (Flashcard)       -> handleLeitnerStudyMenu()
- *   [4] Kiểm tra trắc nghiệm & gõ từ     -> handleQuizMenu()
- *   [5] Thống kê tiến độ học tập         -> handleAnalyticsMenu()
- *   [6] Lưu / Nhập / Xuất dữ liệu        -> handlePersistenceMenu()
- *   [7] Cài đặt Gemini AI                -> geminiUI.showSettingsMenu()      (TV5)
- *   [0] Lưu dữ liệu & thoát
- *
- * QUY TẮC GIAO DIỆN
- *   - Mọi đầu vào dùng các hàm của ConsoleInput (promptInt, promptNonEmptyString, promptYesNo...).
- *   - Khi std::cin hết dữ liệu (EOF, Ctrl+Z) -> thoát vòng lặp an toàn.
- *   - Thông báo dạng "[v]" thành công, "[!]" lỗi/cảnh báo, "[i]" thông tin, "[*]" đang xử lý.
- *   - Dùng MenuRenderer để vẽ khung; StringUtils::clearScreen để xóa màn hình giữa các màn.
- *   - Sau mọi thao tác làm thay đổi dữ liệu (thêm/sửa/xóa/học/kiểm tra) phải gọi saveAllData().
- *
- * BƯỚC 0 (BẮT BUỘC): khai báo THUỘC TÍNH và CONSTRUCTOR/DESTRUCTOR trong include/ConsoleUI.h theo
- *   mục TODO (đúng tên, đúng kiểu, đúng thứ tự, đúng chữ ký) rồi mới định nghĩa ở file này.
- *   LƯU Ý: ConsoleUI là nơi GỌI constructor của các lớp khác -> phải dùng ĐÚNG chữ ký trong header của họ:
- *     StorageHandler(const std::string& filePath)                                  - TV3
- *     GeminiConsoleUI(DictionaryManager&, const std::string&, const std::string&)  - TV5
- *     QuizSession(DictionaryManager&)  ;  AnalyticsDashboard(const DictionaryManager&) - TV4
- *     GeneralWord / TechnicalTerm / Idiom (10 tham số)                             - TV1
- *   Vì vậy TV6 nên merge SAU CÙNG (xem thứ tự merge trong file phân công).
- *
- * GIT: nhánh  feature/console-ui  -> Pull Request vào  dev.
- * ==========================================================================*/
-
 #include "../include/ConsoleUI.h"
 #include "../include/StringUtils.h"
 #include "../include/MenuRenderer.h"
-#include "../include/FileUtils.h"
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
 
-// TODO [TV6] Constructor: khởi tạo trong member initializer list:
-//   storage("data/vocabulary_db.txt"),
-//   geminiUI(dictionary, "data/gemini_config.json", "data/gemini_words.json"),
-//   isRunning(true)       (dictionary dùng constructor mặc định).
-// >>> TODO [TV6] VIẾT ĐỊNH NGHĨA tại đây, ĐÚNG chữ ký đã yêu cầu trong include/ConsoleUI.h:
-//       ConsoleUI::ConsoleUI() : ... {}
-//       ConsoleUI::~ConsoleUI() {}
+namespace {
 
-// =========================================================
-// PERSISTENCE
-// =========================================================
+void printFittedRow(const std::string& stt, const std::string& english, const std::string& type,
+                    const std::string& box, const std::string& meaning) {
+    const std::string row = StringUtils::fitWidth(stt, 4) +
+                            StringUtils::fitWidth(english, 20) +
+                            StringUtils::fitWidth(type, 10) +
+                            StringUtils::fitWidth(box, 4) +
+                            StringUtils::fitWidth(meaning, 36);
+    std::cout << "  | " << row << " |\n";
+}
 
-// TODO [TV6] Lưu TẤT CẢ: storage.saveToFile(dictionary) (từ cục bộ -> TXT) và geminiUI.saveWords() (từ AI -> JSON).
-//   Ghi TXT lỗi -> "  [!] Lỗi khi ghi file / Error writing '<đường dẫn>'." Trả về true khi CẢ HAI thành công.
+std::vector<Word*> mergeUnique(const std::vector<Word*>& first, const std::vector<Word*>& second) {
+    std::vector<Word*> merged;
+    auto append = [&merged](const std::vector<Word*>& part) {
+        for (Word* word : part) {
+            if (word != nullptr &&
+                std::find(merged.begin(), merged.end(), word) == merged.end()) {
+                merged.push_back(word);
+            }
+        }
+    };
+    append(first);
+    append(second);
+    return merged;
+}
+
+} // namespace
+
+ConsoleUI::ConsoleUI()
+    : storage("data/vocabulary_db.txt"),
+      geminiUI(dictionary, "data/gemini_config.json", "data/gemini_words.json"),
+      isRunning(true) {}
+
+ConsoleUI::~ConsoleUI() {}
+
 bool ConsoleUI::saveAllData() {
-    return false; // TODO [TV6]
+    const bool textOk = storage.saveToFile(dictionary);
+    if (!textOk) {
+        std::cout << "  [!] Lỗi khi ghi file / Error writing '"
+                  << storage.getDefaultFilePath() << "'.\n";
+    }
+    const bool jsonOk = geminiUI.saveWords();
+    return textOk && jsonOk;
 }
 
-// =========================================================
-// KHỞI TẠO & MENU CHÍNH
-// =========================================================
-
-// TODO [TV6] Nạp dữ liệu khi khởi động.
-// YÊU CẦU:
-//   1. In "  [*] Đang tải kho từ vựng..." ; loaded = storage.loadFromFile(dictionary, "", true).
-//   2. loaded <= 0 (chưa có file / file rỗng): storage.seedSampleVocabulary(dictionary);
-//      storage.saveToFile(dictionary); in số từ mẫu đã tạo.
-//      Ngược lại in "  [v] Đã tải N từ vựng" (N định dạng bằng StringUtils::formatThousands).
-//   3. geminiUI.initialize()   (nạp cấu hình Gemini + các từ AI đã lưu - phần của TV5).
 void ConsoleUI::initializeSystem() {
-    std::cout << "  [TODO - TV6] initializeSystem() chưa được hiện thực.\n";
+    std::cout << "  [*] Đang tải kho từ vựng...\n";
+    const int loaded = storage.loadFromFile(dictionary, "", true);
+    if (loaded <= 0) {
+        storage.seedSampleVocabulary(dictionary);
+        storage.saveToFile(dictionary);
+        std::cout << "  [i] Đã tạo " << StringUtils::formatThousands(dictionary.getTotalWordCount())
+                  << " từ mẫu.\n";
+    } else {
+        std::cout << "  [v] Đã tải " << StringUtils::formatThousands(static_cast<size_t>(loaded))
+                  << " từ vựng\n";
+    }
+    geminiUI.initialize();
 }
 
-// TODO [TV6] Vẽ menu chính (dùng MenuRenderer):
-//   printTitle("HỆ THỐNG HỌC TỪ VỰNG ANH - VIỆT TƯƠNG TÁC (TOPIC 3)");
-//   dòng "Tổng số từ: <formatThousands> | Từ Gemini AI: <dictionary.countBySource(WordSource::GeminiAI)>";
-//   dòng geminiUI.statusText(); printBorder('-'); 8 mục printItem như bảng ở đầu file; printBorder('=').
 void ConsoleUI::printBanner() const {
-    MenuRenderer::printTitle("HỆ THỐNG HỌC TỪ VỰNG ANH - VIỆT TƯƠNG TÁC (TOPIC 3) - BỘ KHUNG BÀI TẬP");
-    // TODO [TV6]
+    MenuRenderer::printTitle("HỆ THỐNG HỌC TỪ VỰNG ANH - VIỆT TƯƠNG TÁC (TOPIC 3)");
+    std::cout << "  Tổng số từ: " << StringUtils::formatThousands(dictionary.getTotalWordCount())
+              << " | Từ Gemini AI: " << dictionary.countBySource(WordSource::GeminiAI) << "\n";
+    std::cout << "  " << geminiUI.statusText() << "\n";
+    MenuRenderer::printBorder('-');
+    MenuRenderer::printItem("1", "Tra cứu từ điển song ngữ");
+    MenuRenderer::printItem("2", "Quản lý từ vựng & phân loại");
+    MenuRenderer::printItem("3", "Ôn tập Leitner (Flashcard)");
+    MenuRenderer::printItem("4", "Kiểm tra trắc nghiệm & gõ từ");
+    MenuRenderer::printItem("5", "Thống kê tiến độ học tập");
+    MenuRenderer::printItem("6", "Lưu / Nhập / Xuất dữ liệu");
+    MenuRenderer::printItem("7", "Cài đặt Gemini AI");
+    MenuRenderer::printItem("0", "Lưu dữ liệu & thoát");
+    MenuRenderer::printBorder('=');
 }
 
-// TODO [TV6] Vòng lặp chính của chương trình.
-// YÊU CẦU:
-//   1. initializeSystem().
-//   2. Lặp khi isRunning && std::cin.good(): clearScreen; printBanner();
-//      choice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 7), 0, 7); nếu cin hỏng -> break.
-//   3. clearScreen rồi dùng switch-case gọi handler tương ứng (xem bảng ở đầu file; [7] -> geminiUI.showSettingsMenu()).
-//   4. case 0: saveAllData(); in "[v] Đã tự động lưu dữ liệu ('<txt>', '<geminiUI.getWordsFilePath()>')" và lời
-//      tạm biệt; isRunning = false.
 void ConsoleUI::runMainLoop() {
     initializeSystem();
-    printBanner();
-    std::cout << "  [TODO - TV6] runMainLoop() chưa được hiện thực - chương trình kết thúc.\n";
+    while (isRunning && std::cin.good()) {
+        StringUtils::clearScreen();
+        printBanner();
+        const int choice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 7), 0, 7);
+        if (!std::cin.good()) {
+            break;
+        }
+        StringUtils::clearScreen();
+        switch (choice) {
+            case 1: handleLookupMenu(); break;
+            case 2: handleWordManagementMenu(); break;
+            case 3: handleLeitnerStudyMenu(); break;
+            case 4: handleQuizMenu(); break;
+            case 5: handleAnalyticsMenu(); break;
+            case 6: handlePersistenceMenu(); break;
+            case 7: geminiUI.showSettingsMenu(); break;
+            case 0:
+                saveAllData();
+                std::cout << "  [v] Đã tự động lưu dữ liệu ('" << storage.getDefaultFilePath()
+                          << "', '" << geminiUI.getWordsFilePath() << "').\n";
+                std::cout << "  Tạm biệt! / Goodbye!\n";
+                isRunning = false;
+                break;
+            default:
+                break;
+        }
+    }
 }
 
-// =========================================================
-// 1. MENU TRA CỨU 2 CHIỀU (+ GEMINI AI FALLBACK)
-// =========================================================
-
-// TODO [TV6] Menu con tra cứu (lặp tới khi chọn 0 hoặc hết input):
-//   printTitle("TRA CỨU TỪ ĐIỂN SONG NGỮ", '-'); các mục:
-//     [1] Tra Anh -> Việt (chính xác)      -> handleExactLookup(LookupDirection::EnglishToVietnamese)
-//     [2] Tra Việt -> Anh (chính xác)      -> handleExactLookup(LookupDirection::VietnameseToEnglish)
-//     [3] Tìm kiếm mở rộng Anh <-> Việt    -> handleKeywordSearch()
-//     [4] Tra theo từ đồng nghĩa           -> handleSynonymLookup()
-//     [5] Lịch sử tra cứu gần đây          -> handleLookupHistory()
-//     [6] Các từ đã tra qua Gemini AI      -> geminiUI.showSavedWordsMenu()   (TV5)
-//     [0] Quay lại menu chính
-//   Thêm dòng chú thích "(*) Không có trong kho dữ liệu -> tra qua Gemini AI, lưu vào JSON."
 void ConsoleUI::handleLookupMenu() {
-    // TODO [TV6]
+    while (std::cin.good()) {
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("TRA CỨU TỪ ĐIỂN SONG NGỮ", '-');
+        MenuRenderer::printItem("1", "Tra Anh -> Việt (chính xác)");
+        MenuRenderer::printItem("2", "Tra Việt -> Anh (chính xác)");
+        MenuRenderer::printItem("3", "Tìm kiếm mở rộng Anh <-> Việt");
+        MenuRenderer::printItem("4", "Tra theo từ đồng nghĩa");
+        MenuRenderer::printItem("5", "Lịch sử tra cứu gần đây");
+        MenuRenderer::printItem("6", "Các từ đã tra qua Gemini AI");
+        MenuRenderer::printItem("0", "Quay lại menu chính");
+        MenuRenderer::printTextLine("(*) Không có trong kho dữ liệu -> tra qua Gemini AI, lưu vào JSON.");
+        const int choice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 6), 0, 6);
+        if (!std::cin.good() || choice == 0) {
+            return;
+        }
+        StringUtils::clearScreen();
+        switch (choice) {
+            case 1: handleExactLookup(LookupDirection::EnglishToVietnamese); break;
+            case 2: handleExactLookup(LookupDirection::VietnameseToEnglish); break;
+            case 3: handleKeywordSearch(); break;
+            case 4: handleSynonymLookup(); break;
+            case 5: handleLookupHistory(); break;
+            case 6: geminiUI.showSavedWordsMenu(); break;
+            default: break;
+        }
+    }
 }
 
-// TODO [TV6] In tối đa 8 gợi ý dạng "     1. english - vietnamese" (truncateToWidth 72 cột);
-//   còn thừa -> "     ... (+N kết quả khác / more results)".
 void ConsoleUI::showSuggestions(const std::vector<Word*>& suggestions) const {
-    (void)suggestions;
-    // TODO [TV6]
+    const size_t shown = std::min<size_t>(suggestions.size(), 8);
+    for (size_t i = 0; i < shown; ++i) {
+        const Word* word = suggestions[i];
+        if (word == nullptr) {
+            continue;
+        }
+        const std::string line = "     " + std::to_string(i + 1) + ". " +
+                                 word->getEnglish() + " - " + word->getVietnamese();
+        std::cout << StringUtils::truncateToWidth(line, 72) << "\n";
+    }
+    if (suggestions.size() > 8) {
+        std::cout << "     ... (+" << (suggestions.size() - 8)
+                  << " kết quả khác / more results)\n";
+    }
 }
 
-// TODO [TV6] Tra cứu chính xác theo hướng direction.
-// YÊU CẦU:
-//   1. ConsoleInput::promptNonEmptyString (lời nhắc khác nhau cho tiếng Anh / tiếng Việt).
-//   2. found = dictionary.lookupEnglishExact(q) hoặc lookupVietnameseExact(q).
-//      Có -> "[v] Tìm thấy trong kho dữ liệu", found->displayDetailed(), waitForEnter, return.
-//   3. Không có -> "[!] Không tìm thấy mục chính xác cho \"q\"."; lấy gợi ý searchEnglish / searchVietnamese;
-//      có gợi ý thì showSuggestions(...) + hướng dẫn dùng mục [3].
-//   4. geminiUI.lookupWithFallback(q, direction, còn gợi ý?)  (TV5); ConsoleInput::waitForEnter().
 void ConsoleUI::handleExactLookup(LookupDirection direction) {
-    (void)direction;
-    // TODO [TV6]
+    const bool englishToVietnamese = direction == LookupDirection::EnglishToVietnamese;
+    const std::string prompt = englishToVietnamese
+        ? "  >> Nhập từ tiếng Anh / Enter an English word: "
+        : "  >> Nhập nghĩa tiếng Việt / Enter a Vietnamese meaning: ";
+    const std::string query = ConsoleInput::promptNonEmptyString(prompt);
+    if (query.empty()) {
+        return;
+    }
+
+    Word* found = englishToVietnamese ? dictionary.lookupEnglishExact(query)
+                                      : dictionary.lookupVietnameseExact(query);
+    if (found != nullptr) {
+        std::cout << "  [v] Tìm thấy trong kho dữ liệu\n";
+        found->displayDetailed();
+        ConsoleInput::waitForEnter();
+        return;
+    }
+
+    std::cout << "  [!] Không tìm thấy mục chính xác cho \"" << query << "\".\n";
+    const std::vector<Word*> suggestions = englishToVietnamese
+        ? dictionary.searchEnglish(query)
+        : dictionary.searchVietnamese(query);
+    const bool hasSuggestions = !suggestions.empty();
+    if (hasSuggestions) {
+        showSuggestions(suggestions);
+        std::cout << "  [i] Dùng mục [3] để tìm kiếm mở rộng / Use item [3] for a broader search.\n";
+    }
+    geminiUI.lookupWithFallback(query, direction, hasSuggestions);
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] Tìm theo từ khóa bất kỳ: gộp kết quả searchEnglish(kw) và searchVietnamese(kw) (KHÔNG trùng).
-//   Rỗng -> báo không tìm thấy và gọi geminiUI.lookupWithFallback(kw, LookupDirection::AutoDetect, false).
-//   Có -> "[v] Tìm thấy N kết quả" và displayDetailed() từng từ. waitForEnter.
 void ConsoleUI::handleKeywordSearch() {
-    // TODO [TV6]
+    const std::string keyword = ConsoleInput::promptNonEmptyString(
+        "  >> Nhập từ khóa bất kỳ / Enter any keyword: ");
+    if (keyword.empty()) {
+        return;
+    }
+
+    const std::vector<Word*> matches = mergeUnique(dictionary.searchEnglish(keyword),
+                                                   dictionary.searchVietnamese(keyword));
+    if (matches.empty()) {
+        std::cout << "  [!] Không tìm thấy kết quả cho \"" << keyword << "\".\n";
+        geminiUI.lookupWithFallback(keyword, LookupDirection::AutoDetect, false);
+    } else {
+        std::cout << "  [v] Tìm thấy " << matches.size() << " kết quả\n";
+        for (Word* word : matches) {
+            word->displayDetailed();
+        }
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] Hỏi 1 từ đồng nghĩa; matches = dictionary.searchBySynonym(syn).
-//   Rỗng -> "[!] Chưa có từ nào được ánh xạ với ..."; ngược lại displayDetailed() từng từ. waitForEnter.
 void ConsoleUI::handleSynonymLookup() const {
-    // TODO [TV6]
+    const std::string synonym = ConsoleInput::promptNonEmptyString(
+        "  >> Nhập từ đồng nghĩa / Enter a synonym: ");
+    if (synonym.empty()) {
+        return;
+    }
+    const std::vector<Word*> matches = dictionary.searchBySynonym(synonym);
+    if (matches.empty()) {
+        std::cout << "  [!] Chưa có từ nào được ánh xạ với \"" << synonym << "\".\n";
+    } else {
+        for (Word* word : matches) {
+            if (word != nullptr) {
+                word->displayDetailed();
+            }
+        }
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] In 15 mục lịch sử tra cứu gần nhất (dictionary.getRecentLookupHistory(15)),
-//   đánh số std::setw(2); rỗng -> "(Chưa có lịch sử tra cứu trong phiên này)". waitForEnter.
 void ConsoleUI::handleLookupHistory() const {
-    // TODO [TV6]
+    MenuRenderer::printTitle("LỊCH SỬ TRA CỨU", '-');
+    const std::vector<std::string> history = dictionary.getRecentLookupHistory(15);
+    if (history.empty()) {
+        std::cout << "  (Chưa có lịch sử tra cứu trong phiên này)\n";
+    } else {
+        for (size_t i = 0; i < history.size(); ++i) {
+            std::cout << "  " << std::setw(2) << (i + 1) << ". " << history[i] << "\n";
+        }
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// =========================================================
-// 2. QUẢN LÝ TỪ VỰNG & PHÂN LOẠI
-// =========================================================
-
-// TODO [TV6] Menu con (lặp tới khi chọn 0): printTitle("QUẢN LÝ TỪ VỰNG & PHÂN LOẠI", '-')
-//   [1] Xem danh sách (tất cả / theo loại / theo hộp) -> handleListWordsFlow()
-//   [2] Thêm từ vựng mới                                -> handleAddWordFlow()
-//   [3] Chỉnh sửa từ vựng                               -> handleEditWordFlow()
-//   [4] Liên kết từ đồng nghĩa 2 chiều                  -> handleLinkSynonymsFlow()
-//   [5] Xóa từ vựng                                     -> handleDeleteWordFlow()
-//   [0] Quay lại
 void ConsoleUI::handleWordManagementMenu() {
-    // TODO [TV6]
+    while (std::cin.good()) {
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("QUẢN LÝ TỪ VỰNG & PHÂN LOẠI", '-');
+        MenuRenderer::printItem("1", "Xem danh sách (tất cả / theo loại / theo hộp)");
+        MenuRenderer::printItem("2", "Thêm từ vựng mới");
+        MenuRenderer::printItem("3", "Chỉnh sửa từ vựng");
+        MenuRenderer::printItem("4", "Liên kết từ đồng nghĩa 2 chiều");
+        MenuRenderer::printItem("5", "Xóa từ vựng");
+        MenuRenderer::printItem("0", "Quay lại");
+        const int choice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 5), 0, 5);
+        if (!std::cin.good() || choice == 0) {
+            return;
+        }
+        StringUtils::clearScreen();
+        switch (choice) {
+            case 1: handleListWordsFlow(); break;
+            case 2: handleAddWordFlow(); break;
+            case 3: handleEditWordFlow(); break;
+            case 4: handleLinkSynonymsFlow(); break;
+            case 5: handleDeleteWordFlow(); break;
+            default: break;
+        }
+    }
 }
 
-// TODO [TV6] Liệt kê từ theo bộ lọc.
-//   Bộ lọc: [1] tất cả  [2] GENERAL  [3] TECHNICAL  [4] IDIOM  [5] theo hộp Leitner (hỏi thêm 1-5)  [6] từ Gemini AI.
-//   Danh sách rỗng -> báo "Không có từ vựng nào thỏa mãn điều kiện lọc".
-//   In BẢNG có viền, các cột: STT (4) | English (20) | Loại/Type (10) | Hộp (3, dạng "B2") |
-//   Nghĩa tiếng Việt (36, nội dung = vietnamese + " " + getSpecificSummary()). Dùng StringUtils::fitWidth.
-//   Chỉ hiện tối đa 50 dòng, nếu nhiều hơn in "[i] Đang hiển thị 50 / N mục đầu tiên...". waitForEnter.
 void ConsoleUI::handleListWordsFlow() const {
-    // TODO [TV6]
+    MenuRenderer::printTitle("LỌC DANH SÁCH TỪ VỰNG", '-');
+    MenuRenderer::printItem("1", "Tất cả");
+    MenuRenderer::printItem("2", "GENERAL - Từ thông dụng");
+    MenuRenderer::printItem("3", "TECHNICAL - Thuật ngữ chuyên ngành");
+    MenuRenderer::printItem("4", "IDIOM - Thành ngữ");
+    MenuRenderer::printItem("5", "Theo hộp Leitner");
+    MenuRenderer::printItem("6", "Từ Gemini AI");
+    const int filter = ConsoleInput::promptInt(MenuRenderer::choicePrompt(1, 6), 1, 6);
+    if (!std::cin.good()) {
+        return;
+    }
+
+    std::vector<Word*> words;
+    if (filter == 1) {
+        const std::vector<Word*>& all = dictionary.getAllWords();
+        words.assign(all.begin(), all.end());
+    } else if (filter == 2) {
+        words = dictionary.getWordsByCategory("GENERAL");
+    } else if (filter == 3) {
+        words = dictionary.getWordsByCategory("TECHNICAL");
+    } else if (filter == 4) {
+        words = dictionary.getWordsByCategory("IDIOM");
+    } else if (filter == 5) {
+        const int box = ConsoleInput::promptInt("  >> Nhập hộp Leitner (1-5): ", 1, 5);
+        if (!std::cin.good()) {
+            return;
+        }
+        words = dictionary.getWordsByLeitnerBox(box);
+    } else {
+        words = dictionary.getWordsBySource(WordSource::GeminiAI);
+    }
+    words.erase(std::remove(words.begin(), words.end(), nullptr), words.end());
+
+    if (words.empty()) {
+        std::cout << "  Không có từ vựng nào thỏa mãn điều kiện lọc\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+
+    MenuRenderer::printBorder('-');
+    printFittedRow("STT", "English", "Loại/Type", "Hộp", "Nghĩa tiếng Việt");
+    MenuRenderer::printBorder('-');
+    const size_t shown = std::min<size_t>(words.size(), 50);
+    for (size_t i = 0; i < shown; ++i) {
+        const Word* word = words[i];
+        printFittedRow(std::to_string(i + 1),
+                       word->getEnglish(),
+                       word->getCategoryCode(),
+                       "B" + std::to_string(word->getLeitnerBox()),
+                       word->getVietnamese() + " " + word->getSpecificSummary());
+    }
+    MenuRenderer::printBorder('-');
+    if (words.size() > 50) {
+        std::cout << "  [i] Đang hiển thị 50 / " << words.size() << " mục đầu tiên...\n";
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] *** THÊM TỪ MỚI - minh họa POLYMORPHISM khi tạo đối tượng ***
-// YÊU CẦU:
-//   1. Chọn loại: [1] Từ thông dụng  [2] Thuật ngữ chuyên ngành  [3] Thành ngữ - Cụm từ.
-//   2. Hỏi English (bắt buộc). Đã tồn tại (findExactEnglish) -> báo lỗi, return.
-//   3. Hỏi: nghĩa Việt (bắt buộc), phiên âm (tùy chọn, rỗng -> "/.../"), câu ví dụ (bắt buộc),
-//      dịch câu ví dụ (tùy chọn), từ đồng nghĩa cách nhau dấu phẩy (StringUtils::split(..., ',')).
-//   4. Hỏi thêm theo loại rồi tạo đúng lớp con bằng new (ĐÚNG constructor 10 tham số của TV1;
-//      box = 1, correct = 0, attempts = 0):
-//        [1] từ loại (bắt buộc), trái nghĩa (tùy chọn)        -> new GeneralWord(...)
-//        [2] lĩnh vực (bắt buộc), viết tắt (tùy chọn)         -> new TechnicalTerm(...)
-//        [3] nghĩa đen (bắt buộc), ngữ cảnh (rỗng -> "Daily Conversation") -> new Idiom(...)
-//   5. setExampleTranslation; dictionary.addWord(newWord) thành công -> saveAllData() + displayDetailed().
 void ConsoleUI::handleAddWordFlow() {
-    // TODO [TV6]
+    MenuRenderer::printTitle("THÊM TỪ VỰNG MỚI", '-');
+    MenuRenderer::printItem("1", "Từ thông dụng / General Word");
+    MenuRenderer::printItem("2", "Thuật ngữ chuyên ngành / Technical Term");
+    MenuRenderer::printItem("3", "Thành ngữ - Cụm từ / Idiom");
+    const int kind = ConsoleInput::promptInt(MenuRenderer::choicePrompt(1, 3), 1, 3);
+    if (!std::cin.good()) {
+        return;
+    }
+
+    const std::string eng = ConsoleInput::promptNonEmptyString("  >> Tiếng Anh / English: ");
+    if (eng.empty()) {
+        return;
+    }
+    if (dictionary.findExactEnglish(eng) != nullptr) {
+        std::cout << "  [!] Từ \"" << eng << "\" đã tồn tại / Word already exists.\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+
+    const std::string vie = ConsoleInput::promptNonEmptyString("  >> Nghĩa tiếng Việt / Vietnamese: ");
+    if (vie.empty()) {
+        return;
+    }
+    std::string pron = ConsoleInput::promptOptionalString("  >> Phiên âm / Pronunciation (Enter = /.../): ");
+    if (pron.empty()) {
+        pron = "/.../";
+    }
+    const std::string example = ConsoleInput::promptNonEmptyString("  >> Câu ví dụ / Example: ");
+    if (example.empty()) {
+        return;
+    }
+    const std::string exampleVi = ConsoleInput::promptOptionalString(
+        "  >> Dịch câu ví dụ / Example translation: ");
+    const std::string synLine = ConsoleInput::promptOptionalString(
+        "  >> Từ đồng nghĩa, cách nhau bởi dấu phẩy / Synonyms: ");
+    const std::vector<std::string> syns = StringUtils::split(synLine, ',');
+
+    Word* word = nullptr;
+    if (kind == 1) {
+        const std::string pos = ConsoleInput::promptNonEmptyString("  >> Từ loại / Part of speech: ");
+        if (pos.empty()) {
+            return;
+        }
+        const std::string antonym = ConsoleInput::promptOptionalString("  >> Trái nghĩa / Antonym: ");
+        word = new GeneralWord(eng, vie, pron, example, pos, antonym, syns, 1, 0, 0);
+    } else if (kind == 2) {
+        const std::string domain = ConsoleInput::promptNonEmptyString("  >> Lĩnh vực / Domain: ");
+        if (domain.empty()) {
+            return;
+        }
+        const std::string acronym = ConsoleInput::promptOptionalString("  >> Viết tắt / Acronym: ");
+        word = new TechnicalTerm(eng, vie, pron, example, domain, acronym, syns, 1, 0, 0);
+    } else {
+        const std::string literal = ConsoleInput::promptNonEmptyString("  >> Nghĩa đen / Literal meaning: ");
+        if (literal.empty()) {
+            return;
+        }
+        std::string context = ConsoleInput::promptOptionalString(
+            "  >> Ngữ cảnh / Context (Enter = Daily Conversation): ");
+        if (context.empty()) {
+            context = "Daily Conversation";
+        }
+        word = new Idiom(eng, vie, pron, example, literal, context, syns, 1, 0, 0);
+    }
+
+    word->setExampleTranslation(exampleVi);
+    if (!dictionary.addWord(word)) {
+        std::cout << "  [!] Không thể thêm từ / Failed to add word.\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+    saveAllData();
+    std::cout << "  [v] Đã thêm từ mới / Word added.\n";
+    Word* stored = dictionary.findExactEnglish(eng);
+    if (stored != nullptr) {
+        stored->displayDetailed();
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] Sửa 1 từ: tìm bằng findExactEnglish (không có -> báo lỗi). Hiển thị thông tin hiện tại.
-//   Lần lượt hỏi (Enter = giữ nguyên): nghĩa Việt, phiên âm, câu ví dụ, dịch câu ví dụ, thêm 1 từ đồng nghĩa.
-//   Gọi setter tương ứng. Nếu đổi nghĩa hoặc thêm đồng nghĩa -> dictionary.refreshIndices() (chỉ mục phải cập nhật!).
-//   saveAllData(); "[v] Đã cập nhật thành công"; displayDetailed().
 void ConsoleUI::handleEditWordFlow() {
-    // TODO [TV6]
+    const std::string eng = ConsoleInput::promptNonEmptyString(
+        "  >> Nhập từ tiếng Anh cần sửa / English word to edit: ");
+    if (eng.empty()) {
+        return;
+    }
+    Word* word = dictionary.findExactEnglish(eng);
+    if (word == nullptr) {
+        std::cout << "  [!] Không tìm thấy từ \"" << eng << "\".\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+    word->displayDetailed();
+
+    bool refresh = false;
+    const std::string vie = ConsoleInput::promptOptionalString(
+        "  >> Nghĩa tiếng Việt mới (Enter = giữ nguyên): ");
+    if (!vie.empty()) {
+        word->setVietnamese(vie);
+        refresh = true;
+    }
+    const std::string pron = ConsoleInput::promptOptionalString(
+        "  >> Phiên âm mới (Enter = giữ nguyên): ");
+    if (!pron.empty()) {
+        word->setPronunciation(pron);
+    }
+    const std::string example = ConsoleInput::promptOptionalString(
+        "  >> Câu ví dụ mới (Enter = giữ nguyên): ");
+    if (!example.empty()) {
+        word->setExampleSentence(example);
+    }
+    const std::string exampleVi = ConsoleInput::promptOptionalString(
+        "  >> Dịch câu ví dụ mới (Enter = giữ nguyên): ");
+    if (!exampleVi.empty()) {
+        word->setExampleTranslation(exampleVi);
+    }
+    const std::string synonym = ConsoleInput::promptOptionalString(
+        "  >> Thêm một từ đồng nghĩa (Enter = bỏ qua): ");
+    if (!synonym.empty()) {
+        word->addSynonym(synonym);
+        refresh = true;
+    }
+    if (refresh) {
+        dictionary.refreshIndices();
+    }
+    saveAllData();
+    std::cout << "  [v] Đã cập nhật thành công\n";
+    word->displayDetailed();
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] Hỏi từ gốc A và từ đồng nghĩa B; dictionary.linkSynonyms(A, B):
-//   thành công -> saveAllData() + "[v] Đã ánh xạ đồng nghĩa A <-> B"; thất bại -> báo không tìm thấy từ gốc.
 void ConsoleUI::handleLinkSynonymsFlow() {
-    // TODO [TV6]
+    const std::string wordA = ConsoleInput::promptNonEmptyString("  >> Từ gốc A / Headword: ");
+    if (wordA.empty()) {
+        return;
+    }
+    const std::string wordB = ConsoleInput::promptNonEmptyString("  >> Từ đồng nghĩa B / Synonym: ");
+    if (wordB.empty()) {
+        return;
+    }
+    if (dictionary.linkSynonyms(wordA, wordB)) {
+        saveAllData();
+        std::cout << "  [v] Đã ánh xạ đồng nghĩa " << wordA << " <-> " << wordB << "\n";
+    } else {
+        std::cout << "  [!] Không tìm thấy từ gốc \"" << wordA << "\".\n";
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// TODO [TV6] Xóa 1 từ: tìm (không có -> báo lỗi); displayDetailed(); BẮT BUỘC xác nhận
-//   ConsoleInput::promptYesNo("Xóa vĩnh viễn từ này? (y/n)"); không -> "[i] Đã hủy".
-//   Có -> dictionary.removeWordByEnglish(eng) -> saveAllData() -> "[v] Đã xóa ...".
 void ConsoleUI::handleDeleteWordFlow() {
-    // TODO [TV6]
+    const std::string eng = ConsoleInput::promptNonEmptyString(
+        "  >> Nhập từ tiếng Anh cần xóa / English word to delete: ");
+    if (eng.empty()) {
+        return;
+    }
+    Word* word = dictionary.findExactEnglish(eng);
+    if (word == nullptr) {
+        std::cout << "  [!] Không tìm thấy từ \"" << eng << "\".\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+    word->displayDetailed();
+    if (!ConsoleInput::promptYesNo("  >> Xóa vĩnh viễn từ này? (y/n): ")) {
+        std::cout << "  [i] Đã hủy\n";
+        ConsoleInput::waitForEnter();
+        return;
+    }
+    if (dictionary.removeWordByEnglish(eng)) {
+        saveAllData();
+        std::cout << "  [v] Đã xóa \"" << eng << "\".\n";
+    } else {
+        std::cout << "  [!] Không thể xóa từ \"" << eng << "\".\n";
+    }
+    ConsoleInput::waitForEnter();
 }
 
-// =========================================================
-// 3. ÔN TẬP LEITNER
-// =========================================================
-
-// TODO [TV6] Tạo AnalyticsDashboard dashboard(dictionary) và gọi renderLeitnerBoxOverview() để thấy phân bổ hộp.
-//   Chế độ: [1] Ôn thông minh (ưu tiên hộp 1 -> 5) | [2] Ôn 1 hộp cụ thể (hỏi 1-5) | [0] Quay lại.
-//   Hỏi số thẻ (1-50). QuizSession session(dictionary); session.runFlashcardSelfAssessment(count, targetBox)
-//   (targetBox = 0 nghĩa là tất cả). saveAllData(); waitForEnter.
 void ConsoleUI::handleLeitnerStudyMenu() {
-    // TODO [TV6]
+    while (std::cin.good()) {
+        StringUtils::clearScreen();
+        AnalyticsDashboard dashboard(dictionary);
+        dashboard.renderLeitnerBoxOverview();
+        MenuRenderer::printItem("1", "Ôn thông minh (ưu tiên hộp 1 -> 5)");
+        MenuRenderer::printItem("2", "Ôn 1 hộp cụ thể");
+        MenuRenderer::printItem("0", "Quay lại");
+        const int mode = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 2), 0, 2);
+        if (!std::cin.good() || mode == 0) {
+            return;
+        }
+
+        int targetBox = 0;
+        if (mode == 2) {
+            targetBox = ConsoleInput::promptInt("  >> Chọn hộp Leitner (1-5): ", 1, 5);
+            if (!std::cin.good()) {
+                return;
+            }
+        }
+        const int count = ConsoleInput::promptInt("  >> Số thẻ (1-50): ", 1, 50);
+        if (!std::cin.good()) {
+            return;
+        }
+
+        QuizSession session(dictionary);
+        session.runFlashcardSelfAssessment(static_cast<size_t>(count), targetBox);
+        saveAllData();
+        ConsoleInput::waitForEnter();
+    }
 }
 
-// =========================================================
-// 4. KIỂM TRA TỰ CHẤM ĐIỂM
-// =========================================================
-
-// TODO [TV6] printTitle("KIỂM TRA TỰ ĐỘNG CHẤM ĐIỂM", '-'):
-//   [1] Trắc nghiệm Anh -> Việt  -> runMultipleChoiceQuiz(n, true)
-//   [2] Trắc nghiệm Việt -> Anh  -> runMultipleChoiceQuiz(n, false)
-//   [3] Gõ từ Việt -> Anh        -> runTypingQuiz(n)
-//   [0] Quay lại
-//   Số câu n hỏi trong [1, maxQ] với maxQ = max(1, min(tổng số từ, 200)). Xong -> saveAllData(); waitForEnter.
 void ConsoleUI::handleQuizMenu() {
-    // TODO [TV6]
+    while (std::cin.good()) {
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("KIỂM TRA TỰ ĐỘNG CHẤM ĐIỂM", '-');
+        MenuRenderer::printItem("1", "Trắc nghiệm Anh -> Việt");
+        MenuRenderer::printItem("2", "Trắc nghiệm Việt -> Anh");
+        MenuRenderer::printItem("3", "Gõ từ Việt -> Anh");
+        MenuRenderer::printItem("0", "Quay lại");
+        const int mode = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 3), 0, 3);
+        if (!std::cin.good() || mode == 0) {
+            return;
+        }
+
+        const size_t total = dictionary.getTotalWordCount();
+        int maxQ = static_cast<int>(std::min(total, static_cast<size_t>(200)));
+        if (maxQ < 1) {
+            maxQ = 1;
+        }
+        const int count = ConsoleInput::promptInt(
+            "  >> Số câu (1-" + std::to_string(maxQ) + "): ", 1, maxQ);
+        if (!std::cin.good()) {
+            return;
+        }
+
+        QuizSession session(dictionary);
+        if (mode == 1) {
+            session.runMultipleChoiceQuiz(static_cast<size_t>(count), true);
+        } else if (mode == 2) {
+            session.runMultipleChoiceQuiz(static_cast<size_t>(count), false);
+        } else {
+            session.runTypingQuiz(static_cast<size_t>(count));
+        }
+        saveAllData();
+        ConsoleInput::waitForEnter();
+    }
 }
 
-// =========================================================
-// 5. THỐNG KÊ
-// =========================================================
-
-// TODO [TV6] AnalyticsDashboard dashboard(dictionary); dashboard.renderFullDashboard(); ConsoleInput::waitForEnter().
 void ConsoleUI::handleAnalyticsMenu() const {
-    // TODO [TV6]
+    AnalyticsDashboard dashboard(dictionary);
+    dashboard.renderFullDashboard();
+    ConsoleInput::waitForEnter();
 }
 
-// =========================================================
-// 6. LƯU / NHẬP / XUẤT DỮ LIỆU
-// =========================================================
-
-// TODO [TV6] printTitle("LƯU / NHẬP / XUẤT DỮ LIỆU", '-'):
-//   [1] Lưu ngay: saveAllData() -> báo số từ và 2 đường dẫn file.
-//   [2] Nhập thêm từ file TXT: hỏi đường dẫn; storage.loadFromFile(dictionary, path, false);
-//       >= 0 -> saveAllData() + "[v] Đã nhập thêm N từ"; -1 -> "[!] Không thể mở file".
-//   [3] Xuất CSV: hỏi tên file (Enter = "data/vocabulary_export.csv"); storage.exportToCSV(...); báo kết quả.
-//   [4] Khôi phục 60 từ mẫu (THAO TÁC NGUY HIỂM):
-//       cảnh báo sẽ thay toàn bộ kho cục bộ (từ Gemini được giữ lại) + promptYesNo xác nhận.
-//       Đồng ý: storage.backupDatabase(path) (báo đường dẫn backup) -> geminiUI.saveWords() ->
-//       dictionary.clearAll() -> storage.seedSampleVocabulary(dictionary) -> geminiUI.reloadWords()
-//       -> saveAllData() -> báo số từ hiện có.
-//   [0] Quay lại.
 void ConsoleUI::handlePersistenceMenu() {
-    // TODO [TV6]
+    while (std::cin.good()) {
+        StringUtils::clearScreen();
+        MenuRenderer::printTitle("LƯU / NHẬP / XUẤT DỮ LIỆU", '-');
+        MenuRenderer::printItem("1", "Lưu ngay");
+        MenuRenderer::printItem("2", "Nhập thêm từ file TXT");
+        MenuRenderer::printItem("3", "Xuất CSV");
+        MenuRenderer::printItem("4", "Khôi phục 60 từ mẫu");
+        MenuRenderer::printItem("0", "Quay lại");
+        const int choice = ConsoleInput::promptInt(MenuRenderer::choicePrompt(0, 4), 0, 4);
+        if (!std::cin.good() || choice == 0) {
+            return;
+        }
+
+        if (choice == 1) {
+            if (saveAllData()) {
+                std::cout << "  [v] Đã lưu " << dictionary.getTotalWordCount() << " từ.\n";
+                std::cout << "      TXT : " << storage.getDefaultFilePath() << "\n";
+                std::cout << "      JSON: " << geminiUI.getWordsFilePath() << "\n";
+            }
+        } else if (choice == 2) {
+            const std::string path = ConsoleInput::promptNonEmptyString("  >> Đường dẫn file TXT: ");
+            if (path.empty()) {
+                return;
+            }
+            const int added = storage.loadFromFile(dictionary, path, false);
+            if (added >= 0) {
+                saveAllData();
+                std::cout << "  [v] Đã nhập thêm " << added << " từ\n";
+            } else {
+                std::cout << "  [!] Không thể mở file\n";
+            }
+        } else if (choice == 3) {
+            std::string csvPath = ConsoleInput::promptOptionalString(
+                "  >> Tên file CSV (Enter = data/vocabulary_export.csv): ");
+            if (csvPath.empty()) {
+                csvPath = "data/vocabulary_export.csv";
+            }
+            if (storage.exportToCSV(dictionary, csvPath)) {
+                std::cout << "  [v] Đã xuất CSV / Exported '" << csvPath << "'.\n";
+            } else {
+                std::cout << "  [!] Không thể xuất CSV / Export failed.\n";
+            }
+        } else if (choice == 4) {
+            std::cout << "  [!] Thao tác này thay toàn bộ kho cục bộ. Từ Gemini được giữ lại.\n";
+            if (!ConsoleInput::promptYesNo("  >> Khôi phục 60 từ mẫu? (y/n): ")) {
+                std::cout << "  [i] Đã hủy\n";
+            } else {
+                std::string backupPath;
+                if (storage.backupDatabase(backupPath)) {
+                    std::cout << "  [v] Đã sao lưu / Backup: " << backupPath << "\n";
+                } else {
+                    std::cout << "  [i] Không có file để sao lưu / Nothing to back up.\n";
+                }
+                geminiUI.saveWords();
+                dictionary.clearAll();
+                storage.seedSampleVocabulary(dictionary);
+                geminiUI.reloadWords();
+                saveAllData();
+                std::cout << "  [v] Đã khôi phục dữ liệu mẫu. Số từ hiện có: "
+                          << dictionary.getTotalWordCount() << "\n";
+            }
+        }
+        ConsoleInput::waitForEnter();
+    }
 }

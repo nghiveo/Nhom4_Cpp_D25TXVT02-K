@@ -1,7 +1,7 @@
 {
   "_note": "File MẪU. Sao chép thành data/gemini_config.json rồi điền API key của bạn. KHÔNG commit file gemini_config.json (đã có trong .gitignore). / Sample file - copy to data/gemini_config.json and add your own API key.",
   "api_key": "",
-  "model": "gemini-3.8-flash",
+  "model": "gemini-4-hydrogen",
   "fallback_model": "gemini-3.5-flash-lite",
   "auto_lookup": true,
   "timeout_seconds": 30

@@ -1,10 +1,3 @@
-/* ============================================================================
- * FILE   : include/AnalyticsDashboard.h
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 4 (chỉ TV4 được sửa file này)
- * TÍNH NĂNG: Dashboard tiến độ & phân tích học tập
- * HIỆN THỰC TẠI: src/AnalyticsDashboard.cpp
- * QUY ƯỚC CHUNG: xem đầu file include/Word.h (hàm public = hợp đồng, không được đổi).
- * ==========================================================================*/
 #ifndef ANALYTICS_DASHBOARD_H
 #define ANALYTICS_DASHBOARD_H
 

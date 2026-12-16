@@ -1,11 +1,3 @@
-/* ============================================================================
- * FILE   : include/GeminiClient.h
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 5 (chỉ TV5 được sửa file này)
- * TÍNH NĂNG: Tra từ bằng Google Gemini API (REST generateContent + JSON Schema)
- * HIỆN THỰC TẠI: src/GeminiClient.cpp
- * QUY ƯỚC CHUNG: xem đầu file include/Word.h (hàm public = hợp đồng, không được đổi).
- * LƯU Ý: enum LookupDirection được TV6 dùng trong ConsoleUI -> KHÔNG đổi tên/giá trị.
- * ==========================================================================*/
 #ifndef GEMINI_CLIENT_H
 #define GEMINI_CLIENT_H
 
@@ -14,7 +6,7 @@
 #include "HttpClient.h"
 #include <string>
 
-// Hướng tra cứu / Lookup direction (đã cho sẵn - dùng chung, KHÔNG sửa).
+// Hướng tra cứu / Lookup direction.
 enum class LookupDirection {
     EnglishToVietnamese,
     VietnameseToEnglish,
@@ -23,23 +15,6 @@ enum class LookupDirection {
 
 // Kết quả tra cứu qua Gemini. SỞ HỮU Word* đã tạo cho tới khi releaseWord() trao cho DictionaryManager.
 class GeminiLookupResult {
-    // ========================================================================
-    // TODO [TV5] (1) THUỘC TÍNH trong vùng  private:
-    //   | requestSucceeded | bool        | Gọi HTTP + đọc JSON thành công
-    //   | wordFound        | bool        | Gemini xác nhận từ có tồn tại
-    //   | errorMessage     | std::string | Mô tả lỗi
-    //   | modelUsed        | std::string | Model đã trả lời
-    //   | notice           | std::string | Ghi chú, vd "model chính hết quota -> dùng model dự phòng"
-    //   | word             | Word*       | Từ đã tạo (SỞ HỮU - phải delete trong destructor)
-    //
-    // TODO [TV5] (2) CONSTRUCTOR / DESTRUCTOR / MOVE trong vùng  public:  - ĐÚNG CHỮ KÝ:
-    //     GeminiLookupResult();
-    //     ~GeminiLookupResult();
-    //     GeminiLookupResult(const GeminiLookupResult&) = delete;              // CẤM copy
-    //     GeminiLookupResult& operator=(const GeminiLookupResult&) = delete;
-    //     GeminiLookupResult(GeminiLookupResult&& other) noexcept;             // cho phép move
-    //     GeminiLookupResult& operator=(GeminiLookupResult&& other) noexcept;
-    // ========================================================================
 private:
     bool requestSucceeded;
     bool wordFound;
@@ -73,22 +48,6 @@ public:
 // Client cho Google Gemini API. Settings are stored in data/gemini_config.json. The first VALID
 // API key wins, checked in this order: GEMINI_API_KEY, GOOGLE_API_KEY, then the config file.
 class GeminiClient {
-    // ========================================================================
-    // TODO [TV5] (1) THUỘC TÍNH trong vùng  private:
-    //   | configPath             | std::string         | Đường dẫn file cấu hình JSON
-    //   | storedApiKey           | std::string         | API key lưu trong file (có thể rỗng)
-    //   | model                  | std::string         | Model chính
-    //   | fallbackModel          | std::string         | Model dự phòng ("" = tắt)
-    //   | autoLookup             | bool                | Tự động tra khi không có trong kho
-    //   | timeoutSeconds         | int                 | Thời gian chờ (giây), kẹp [5, 180]
-    //   | preferredSchemaVariant | mutable int         | Dạng request API đã chấp nhận lần trước (0/1/2)
-    //   | mainModelSkipUntilMs   | mutable long long   | Bỏ qua model chính tới thời điểm này (steady_clock, ms)
-    //   | mainModelSkipReason    | mutable std::string | Lý do đang bỏ qua model chính
-    //   (mutable: được phép thay đổi trong hàm const lookupWord - đây là "bộ nhớ đệm" trạng thái)
-    //
-    // TODO [TV5] (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ:
-    //     explicit GeminiClient(const std::string& settingsPath = "data/gemini_config.json");
-    // ========================================================================
 
 private:
     std::string configPath;
@@ -119,7 +78,7 @@ private:
     static Word* buildWordFromEntry(const JsonValue& entry);
 
 public:
-    // Hằng số công khai (đã cho sẵn, giá trị định nghĩa trong GeminiClient.cpp)
+    // Hằng số công khai (giá trị định nghĩa trong GeminiClient.cpp)
     static const char* const DEFAULT_MODEL;
     static const char* const DEFAULT_FALLBACK_MODEL;
     static const char* const API_BASE_URL;

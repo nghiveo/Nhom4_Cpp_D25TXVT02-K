@@ -1,33 +1,3 @@
-/* ============================================================================
- * FILE   : src/AnalyticsDashboard.cpp
- * MODULE : AnalyticsDashboard - bảng điều khiển tiến độ & phân tích học tập
- * CHỦ SỞ HỮU FILE (chỉ người này được sửa): THÀNH VIÊN 4 - Tính năng "Học theo Leitner + Quiz tự chấm điểm + Dashboard"
- * ĐỀ BÀI  : Course Project - Topic 3, Business Requirement #7
- *           (Progress Dashboard & Performance Metrics: accuracy %, weak words identification)
- * ----------------------------------------------------------------------------
- * VAI TRÒ
- *   CHỈ ĐỌC dữ liệu (const DictionaryManager&) để thống kê; KHÔNG được sửa từ nào.
- *
- * CÁC CHỈ SỐ CẦN TÍNH
- *   - Tổng số từ, số từ theo loại (GENERAL / TECHNICAL / IDIOM), số từ từ Gemini AI.
- *   - Tổng lượt trả lời (attempts), lượt đúng (correct), độ chính xác trung bình (%).
- *   - Số từ thành thạo (hộp 5), số từ yếu (Word::isWeakWord()).
- *   - Biểu đồ thanh ngang (text progress bar) phân bổ 5 hộp Leitner.
- *   - Danh sách tối đa 30 từ yếu, sắp xếp: hộp tăng dần, rồi độ chính xác tăng dần.
- *
- * GIAO DIỆN: MenuRenderer (printTitle, printTextLine, printBorder) + StringUtils
- *   (fitWidth, padLeft, formatThousands) để các cột thẳng hàng với chữ có dấu.
- *
- * KIẾN THỨC C++17: const reference member, std::sort + lambda, std::ostringstream,
- *   std::fixed / std::setprecision / std::setw, static_cast<double>.
- *
- * BƯỚC 0 (BẮT BUỘC): khai báo THUỘC TÍNH và CONSTRUCTOR/DESTRUCTOR trong include/AnalyticsDashboard.h theo mục TODO
- *   (đúng tên, đúng kiểu, đúng chữ ký) rồi mới định nghĩa ở file này. Chữ ký constructor là
- *   "hợp đồng" với các thành viên khác - sai chữ ký thì code của họ không biên dịch được.
- *
- * GIT: nhánh  feature/study-quiz-analytics  -> Pull Request vào  dev.
- * ==========================================================================*/
-
 #include "../include/AnalyticsDashboard.h"
 #include "../include/StringUtils.h"
 #include "../include/MenuRenderer.h"

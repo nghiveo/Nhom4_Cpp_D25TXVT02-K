@@ -1,36 +1,3 @@
-/* ============================================================================
- * FILE   : src/HttpClient.cpp
- * MODULE : HttpResponse + HttpClient - gửi yêu cầu HTTPS (GET / POST JSON)
- * CHỦ SỞ HỮU FILE (chỉ người này được sửa): THÀNH VIÊN 5 - Tính năng "Tra cứu thông minh bằng Gemini AI (mở rộng)"
- * ----------------------------------------------------------------------------
- * VAI TRÒ
- *   Lớp mạng tối giản, KHÔNG dùng thư viện ngoài:
- *     - Windows       : WinHTTP (có sẵn trong Windows, tự dùng proxy & TLS của hệ thống).
- *                       Cần link thêm -lwinhttp (đã có trong build.bat).
- *     - Linux / macOS : gọi lệnh "curl" qua popen().
- *   GeminiClient chỉ cần gọi postJson(...) / get(...) mà không quan tâm hệ điều hành
- *   -> đây là Abstraction (che giấu chi tiết cài đặt sau 1 giao diện chung).
- *
- * PHÂN BIỆT 2 LOẠI LỖI (quan trọng khi xử lý lỗi ở GeminiClient)
- *   - Lỗi "transport" (mạng, DNS, TLS, timeout): không có mã HTTP -> transportSucceeded = false.
- *   - Lỗi HTTP (400, 403, 429, 500...): kết nối thành công nhưng máy chủ báo lỗi -> có statusCode.
- *
- * BẢO MẬT
- *   - Header có chứa API key -> KHÔNG được đưa lên dòng lệnh (người khác xem được qua danh sách
- *     tiến trình). Trên POSIX ghi header/body ra file tạm rồi truyền cho curl bằng "@file", xong thì xóa.
- *   - Từ chối URL chứa ký tự nguy hiểm cho shell: ' " \ ` $   (chống command injection).
- *   - Giới hạn kích thước phản hồi 16 MB.
- *
- * KIẾN THỨC C++17: static factory method, RAII (lớp WinHttpHandle tự đóng handle),
- *   std::vector<std::pair<...>>, emplace_back, #ifdef _WIN32, popen/pclose.
- *
- * BƯỚC 0 (BẮT BUỘC): khai báo THUỘC TÍNH và CONSTRUCTOR/DESTRUCTOR trong include/HttpClient.h theo mục TODO
- *   (đúng tên, đúng kiểu, đúng chữ ký) rồi mới định nghĩa ở file này. Chữ ký constructor là
- *   "hợp đồng" với các thành viên khác - sai chữ ký thì code của họ không biên dịch được.
- *
- * GIT: nhánh  feature/gemini-ai  -> Pull Request vào  dev.
- * ==========================================================================*/
-
 #include "../include/HttpClient.h"
 
 #ifdef _WIN32

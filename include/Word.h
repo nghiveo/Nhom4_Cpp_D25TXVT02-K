@@ -177,7 +177,6 @@ class Idiom : public Word {
         
         ~Idiom() override;
 
-
     private:
         std::string literalMeaning;
         std::string usageContext;

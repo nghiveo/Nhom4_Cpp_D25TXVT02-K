@@ -1,8 +1,3 @@
-/* ============================================================================
- * FILE   : include/SampleVocabulary.h   (FILE CỐ ĐỊNH - KHÔNG AI ĐƯỢC SỬA)
- * NỘI DUNG: 60 từ mẫu (20 GENERAL + 20 TECHNICAL + 20 IDIOM) - CHỈ LÀ DỮ LIỆU, không có logic.
- * NGƯỜI DÙNG: THÀNH VIÊN 3 - StorageHandler::seedSampleVocabulary() đọc SampleVocabulary::lines().
- * ==========================================================================*/
 #ifndef SAMPLE_VOCABULARY_H
 #define SAMPLE_VOCABULARY_H
 

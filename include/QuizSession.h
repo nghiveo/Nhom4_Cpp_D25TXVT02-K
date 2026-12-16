@@ -1,10 +1,3 @@
-/* ============================================================================
- * FILE   : include/QuizSession.h
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 4 (chỉ TV4 được sửa file này)
- * TÍNH NĂNG: Ôn tập Leitner (flashcard) + Quiz tự chấm điểm
- * HIỆN THỰC TẠI: src/QuizSession.cpp
- * QUY ƯỚC CHUNG: xem đầu file include/Word.h (hàm public = hợp đồng, không được đổi).
- * ==========================================================================*/
 #ifndef QUIZ_SESSION_H
 #define QUIZ_SESSION_H
 
@@ -54,10 +47,8 @@ public:
     // 1. Leitner Spaced Repetition Flashcard Self-Assessment
     void runFlashcardSelfAssessment(size_t cardCount, int filterBox = 0);
 
-    // 2. Auto-Graded Multiple Choice Quiz (English -> Vietnamese or Vietnamese -> English)
     void runMultipleChoiceQuiz(size_t questionCount, bool englishToVietnamese = true);
 
-    // 3. Auto-Graded Active Recall Typing Quiz (Vietnamese -> English)
     void runTypingQuiz(size_t questionCount);
 
     // Display summary report at the end of a quiz session

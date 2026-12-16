@@ -1,15 +1,3 @@
-/* ============================================================================
- * FILE   : include/MenuRenderer.h
- * CHỦ SỞ HỮU FILE: THÀNH VIÊN 6 (chỉ TV6 được sửa file này)
- * TÍNH NĂNG: Vẽ khung menu/bảng thẳng hàng với chữ tiếng Việt UTF-8
- * HIỆN THỰC TẠI: src/MenuRenderer.cpp
- * QUY ƯỚC CHUNG: xem đầu file include/Word.h (hàm public = hợp đồng, không được đổi).
- * Lớp chỉ có hàm static + hằng số public (không có thuộc tính đối tượng, không cần constructor).
- * Người dùng: TV4 (QuizSession, AnalyticsDashboard), TV5 (GeminiConsoleUI), TV6.
- *
- *   +----------------------------------------------------------------------------+
- *   |  [1] Tra cứu từ điển song ngữ                                              |
- * ==========================================================================*/
 #ifndef MENU_RENDERER_H
 #define MENU_RENDERER_H
 
@@ -17,7 +5,7 @@
 
 class MenuRenderer {
 public:
-    // Hằng số công khai - người khác dùng để kẻ bảng cùng độ rộng (đã cho sẵn, KHÔNG đổi giá trị).
+    // Hằng số công khai - dùng chung để kẻ bảng cùng độ rộng.
     static constexpr size_t INNER_WIDTH = 76;   // số cột nằm giữa hai dấu '|'
     static constexpr size_t ITEM_WIDTH = INNER_WIDTH - 7; // trừ "  [" + key(1) + "] " + " "
 
