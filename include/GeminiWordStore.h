@@ -19,12 +19,12 @@
 // Leitner progress (box / correct / attempts) of these words is saved here as well.
 class GeminiWordStore {
     // ========================================================================
-    // TODO [TV3] (1) THUỘC TÍNH trong vùng  private:
+    // (1) THUỘC TÍNH trong vùng  private:
     //   | filePath    | std::string                         | Đường dẫn file JSON
     //   | lookupInfo  | std::map<std::string, JsonValue>    | english (lowercase) -> {query, direction, model, created_at}
     //   | lastError   | std::string                         | Mô tả lỗi của lần load() gần nhất
     //
-    // TODO [TV3] (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
+    // (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
     //   (TV5 tạo: GeminiWordStore geminiStore("data/gemini_words.json");)
     //     explicit GeminiWordStore(const std::string& path = "data/gemini_words.json");
     // ========================================================================
@@ -32,8 +32,14 @@ class GeminiWordStore {
 private:
     JsonValue wordToJson(const Word* word) const;
     static Word* jsonToWord(const JsonValue& entry);
+    std::string filePath;
+
+std::map<std::string, JsonValue> lookupInfo;
+
+std::string lastError;
 
 public:
+explicit GeminiWordStore(const std::string& path = "data/gemini_words.json");
     std::string getFilePath() const;
     std::string getLastError() const;
 

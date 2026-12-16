@@ -16,13 +16,12 @@
 
 // Giá trị JSON tối giản (không cần thư viện ngoài) / Minimal self-contained JSON DOM.
 // Object keys keep insertion order so saved files stay readable and stable between runs.
-class JsonValue {
-public:
+
     // Loại giá trị JSON (đã cho sẵn - dùng chung, KHÔNG sửa).
     enum class Type { Null, Boolean, Number, String, Array, Object };
 
     // ========================================================================
-    // TODO [TV3] (1) THUỘC TÍNH trong vùng  private:
+    // (1) THUỘC TÍNH trong vùng  private:
     //   | type          | Type                       | Loại giá trị hiện tại
     //   | boolValue     | bool                       | Dùng khi type == Boolean
     //   | numberValue   | double                     | Dùng khi type == Number (mọi số lưu dạng double)
@@ -31,7 +30,7 @@ public:
     //   | objectKeys    | std::vector<std::string>   | Các khóa khi type == Object (giữ thứ tự chèn)
     //   | objectValues  | std::vector<JsonValue>     | Giá trị tương ứng với objectKeys (cùng chỉ số)
     //
-    // TODO [TV3] (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ, KHÔNG dùng explicit
+    // (2) CONSTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ, KHÔNG dùng explicit
     //   (cần chuyển đổi ngầm định để viết được  obj.set("key", "text")  hay  obj.set("n", 5))
     //     JsonValue();                          // null
     //     JsonValue(bool value);
@@ -42,12 +41,33 @@ public:
     //     JsonValue(const std::string& value);
     //   (Copy constructor / operator= dùng bản mặc định do trình biên dịch sinh - không cần viết.)
     // ========================================================================
+class JsonValue {
+public:
+    // Loại giá trị JSON (đã cho sẵn - dùng chung, KHÔNG sửa).
+    enum class Type { Null, Boolean, Number, String, Array, Object };
+
+    JsonValue();
+    JsonValue(bool value);
+    JsonValue(int value);
+    JsonValue(long long value);
+    JsonValue(double value);
+    JsonValue(const char* value);
+    JsonValue(const std::string& value);
 
 private:
+    Type type = Type::Null;
+    bool boolValue = false;
+    double numberValue = 0.0;
+    std::string stringValue;
+    std::vector<JsonValue> arrayItems;
+    std::vector<std::string> objectKeys;
+    std::vector<JsonValue> objectValues;
+
     static const JsonValue& nullValue();
     void dumpTo(std::string& out, int indent, int depth) const;
     static void dumpString(std::string& out, const std::string& s);
     static void dumpNumber(std::string& out, double value);
+
 
 public:
     static JsonValue makeArray();

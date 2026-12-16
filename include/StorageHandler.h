@@ -16,19 +16,24 @@
 // are persisted separately as JSON by GeminiWordStore.
 class StorageHandler {
     // ========================================================================
-    // TODO [TV3] (1) THUỘC TÍNH trong vùng  private:
+    private:
+
+    Word* parseLineToWord(const std::string& line) const;
+    static std::string csvEscape(const std::string& field);
+    std::string defaultFilePath;
+
+public:
+    explicit StorageHandler(const std::string& filePath = "data/vocabulary_db.txt");
+    ~StorageHandler(); 
+    
+    // (1) THUỘC TÍNH trong vùng  private:
     //   | defaultFilePath | std::string | Đường dẫn database mặc định, vd "data/vocabulary_db.txt"
     //
-    // TODO [TV3] (2) CONSTRUCTOR / DESTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
+    // (2) CONSTRUCTOR / DESTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
     //   (TV6 tạo đối tượng: StorageHandler storage("data/vocabulary_db.txt");)
     //     explicit StorageHandler(const std::string& filePath = "data/vocabulary_db.txt");
     //     ~StorageHandler();
     // ========================================================================
-
-private:
-    Word* parseLineToWord(const std::string& line) const;
-    static std::string csvEscape(const std::string& field);
-
 public:
     std::string getDefaultFilePath() const;
     void setDefaultFilePath(const std::string& filePath);
