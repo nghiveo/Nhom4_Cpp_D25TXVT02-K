@@ -36,12 +36,23 @@ class DictionaryManager {
     // ========================================================================
 
 private:
+    std::vector<Word*> wordList;
+    std::map<std::string, Word*> englishIndex;
+    std::map<std::string, std::pair<Word*, int>> vietnameseIndex;
+    std::map<std::string, std::vector<Word*>> synonymGraph;
+    std::map<std::string, std::string> aliasIndex;
+    std::map<std::string, std::string> aliasNoToneIndex;
+    std::stack<std::string> lookupHistory;
     void indexSingleWord(Word* w);
     void indexVietnameseKey(const std::string& key, Word* w, int rank);
     void rebuildIndices();
     Word* resolveAlias(const std::string& query) const;
 
 public:
+    DictionaryManager();
+    ~DictionaryManager();
+    DictionaryManager(const DictionaryManager&) = delete;
+    DictionaryManager& operator=(const DictionaryManager&) = delete;
     void clearAll();
     bool addWord(Word* newWord);
     bool removeWordByEnglish(const std::string& englishWord);

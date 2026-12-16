@@ -50,8 +50,7 @@ namespace {
 // TODO [TV2] Đếm số ký tự ' ' (khoảng trắng) trong chuỗi s.
 // GỢI Ý: std::count(s.begin(), s.end(), ' ').
 size_t countSpaces(const std::string& s) {
-    (void)s;
-    return 0; // TODO [TV2]
+    return static_cast<size_t>(std::count(s.begin(), s.end(), ' '));
 }
 
 // TODO [TV2] So sánh 2 ứng viên cho CÙNG một key tiếng Việt; true nếu candidate tốt hơn existing.
@@ -61,8 +60,23 @@ size_t countSpaces(const std::string& s) {
 //   3. Nếu vẫn bằng: từ tiếng Anh NGẮN hơn tốt hơn.
 // VÍ DỤ: key "mèo" -> ưu tiên "cat" hơn "cat burglar".
 bool isBetterCandidate(const Word* candidate, int candidateRank, const Word* existing, int existingRank) {
-    (void)candidate; (void)candidateRank; (void)existing; (void)existingRank;
-    return false; // TODO [TV2]
+    if (candidate == nullptr) {
+        return false;
+    }
+    if (existing == nullptr) {
+        return true;
+    }
+    if (candidateRank != existingRank) {
+        return candidateRank < existingRank;
+    }
+    const std::string& candEn = candidate->getEnglish();
+    const std::string& existEn = existing->getEnglish();
+    size_t candSpaces = countSpaces(candEn);
+    size_t existSpaces = countSpaces(existEn);
+    if (candSpaces != existSpaces) {
+        return candSpaces < existSpaces;
+    }
+    return candEn.size() < existEn.size();
 }
 
 // TODO [TV2] Bỏ các phần chú thích trong ngoặc đơn ở ĐẦU và CUỐI một nghĩa tiếng Việt.
@@ -77,8 +91,50 @@ bool isBetterCandidate(const Word* candidate, int candidateRank, const Word* exi
 //      nếu không tìm thấy hoặc i == 0 -> dừng; ngược lại s = trim(s.substr(0, i)).
 //   4. Trả về s.
 std::string stripParentheticals(const std::string& token) {
-    (void)token;
-    return ""; // TODO [TV2]
+    std::string s = StringUtils::trim(token);
+
+    while (!s.empty() && s.front() == '(') {
+        int depth = 0;
+        size_t closePos = std::string::npos;
+        for (size_t i = 0; i < s.size(); ++i) {
+            if (s[i] == '(') {
+                ++depth;
+            } else if (s[i] == ')') {
+                --depth;
+                if (depth == 0) {
+                    closePos = i;
+                    break;
+                }
+            }
+        }
+        if (closePos == std::string::npos) {
+            break;
+        }
+        s = StringUtils::trim(s.substr(closePos + 1));
+    }
+
+    while (!s.empty() && s.back() == ')') {
+        int depth = 0;
+        size_t openPos = std::string::npos;
+        for (size_t i = s.size(); i > 0; --i) {
+            size_t idx = i - 1;
+            if (s[idx] == ')') {
+                ++depth;
+            } else if (s[idx] == '(') {
+                --depth;
+                if (depth == 0) {
+                    openPos = idx;
+                    break;
+                }
+            }
+        }
+        if (openPos == std::string::npos || openPos == 0) {
+            break;
+        }
+        s = StringUtils::trim(s.substr(0, openPos));
+    }
+
+    return s;
 }
 
 // TODO [TV2] Bỏ "loại từ" (classifier) tiếng Việt ở đầu cụm, giúp "con mèo" tìm ra "mèo".
@@ -88,8 +144,18 @@ std::string stripParentheticals(const std::string& token) {
 //          -> trả về trim(phần còn lại). Không khớp tiền tố nào -> trả về "".
 // GỢI Ý: lowerToken.compare(0, prefix.size(), prefix) == 0
 std::string stripClassifier(const std::string& lowerToken) {
-    (void)lowerToken;
-    return ""; // TODO [TV2]
+    static const std::vector<std::string> kPrefixes = {
+        "con ", "cái ", "chiếc ", "sự ", "việc ", "cuộc ", "quả ", "cây ", "tính ",
+        "nỗi ", "cuốn ", "quyển ", "tờ ", "bức ", "ngôi ", "căn ", "lời "
+    };
+
+    for (const std::string& prefix : kPrefixes) {
+        if (lowerToken.size() >= prefix.size() + 2 &&
+            lowerToken.compare(0, prefix.size(), prefix) == 0) {
+            return StringUtils::trim(lowerToken.substr(prefix.size()));
+        }
+    }
+    return "";
 }
 
 } // namespace
@@ -97,23 +163,40 @@ std::string stripClassifier(const std::string& lowerToken) {
 // TODO [TV2] Constructor - không cần làm gì (các container STL tự khởi tạo rỗng).
 // >>> TODO [TV2] VIẾT ĐỊNH NGHĨA:   DictionaryManager::DictionaryManager() {}
 //     và nhớ khai báo copy constructor / operator= là "= delete" trong header.
-
+DictionaryManager::DictionaryManager() {}
 // TODO [TV2] Destructor - gọi clearAll() để delete toàn bộ Word* (tránh memory leak).
 // >>> TODO [TV2] VIẾT ĐỊNH NGHĨA:   DictionaryManager::~DictionaryManager() { ... }
-
+DictionaryManager::~DictionaryManager() {
+    clearAll();
+}
 // TODO [TV2] Xóa sạch kho từ.
 // YÊU CẦU: delete từng Word* trong wordList; sau đó clear() wordList, englishIndex,
 //          vietnameseIndex, synonymGraph, aliasIndex, aliasNoToneIndex.
 void DictionaryManager::clearAll() {
-    // TODO [TV2]
+    for (Word* w : wordList) {
+        delete w;
+    }
+    wordList.clear();
+    englishIndex.clear();
+    vietnameseIndex.clear();
+    synonymGraph.clear();
+    aliasIndex.clear();
+    aliasNoToneIndex.clear();
 }
 
 // TODO [TV2] Thêm 1 key vào vietnameseIndex có xét độ ưu tiên.
 // YÊU CẦU: key rỗng -> bỏ qua. Nếu key chưa có -> emplace(key, {w, rank}).
 //          Nếu đã có -> chỉ thay thế khi isBetterCandidate(w, rank, cũ.first, cũ.second) == true.
 void DictionaryManager::indexVietnameseKey(const std::string& key, Word* w, int rank) {
-    (void)key; (void)w; (void)rank;
-    // TODO [TV2]
+    if (key.empty() || w == nullptr) {
+        return;
+    }
+    auto it = vietnameseIndex.find(key);
+    if (it == vietnameseIndex.end()) {
+        vietnameseIndex.emplace(key, std::make_pair(w, rank));
+    } else if (isBetterCandidate(w, rank, it->second.first, it->second.second)) {
+        it->second = std::make_pair(w, rank);
+    }
 }
 
 // TODO [TV2] Đánh chỉ mục (index) cho MỘT từ vào cả 3 map.
@@ -132,19 +215,70 @@ void DictionaryManager::indexVietnameseKey(const std::string& key, Word* w, int 
 //            index core (baseRank + 2) và bản bỏ dấu (baseRank + 3)
 //   4. Với mỗi synonym s của w: key = toLower(s); nếu không rỗng -> synonymGraph[key].push_back(w).
 void DictionaryManager::indexSingleWord(Word* w) {
-    (void)w;
-    // TODO [TV2]
+    if (w == nullptr) {
+        return;
+    }
+
+    std::string enKey = StringUtils::toLower(w->getEnglish());
+    if (!enKey.empty()) {
+        englishIndex[enKey] = w;
+    }
+
+    std::string viRaw = w->getVietnamese();
+    std::replace(viRaw.begin(), viRaw.end(), ';', ',');
+    std::vector<std::string> meanings = StringUtils::split(viRaw, ',');
+
+    for (size_t i = 0; i < meanings.size(); ++i) {
+        int baseRank = static_cast<int>(std::min<size_t>(i, 100)) * 4;
+        std::string lower = StringUtils::toLower(meanings[i]);
+        if (lower.empty()) {
+            continue;
+        }
+
+        indexVietnameseKey(lower, w, baseRank);
+        indexVietnameseKey(StringUtils::removeVietnameseTones(lower), w, baseRank + 1);
+
+        std::string stripped = stripParentheticals(lower);
+        if (!stripped.empty() && stripped != lower) {
+            indexVietnameseKey(stripped, w, baseRank + 2);
+            indexVietnameseKey(StringUtils::removeVietnameseTones(stripped), w, baseRank + 3);
+        }
+
+        const std::string& baseForClassifier = stripped.empty() ? lower : stripped;
+        std::string core = stripClassifier(baseForClassifier);
+        if (!core.empty()) {
+            indexVietnameseKey(core, w, baseRank + 2);
+            indexVietnameseKey(StringUtils::removeVietnameseTones(core), w, baseRank + 3);
+        }
+    }
+
+    const std::vector<std::string>& syns = w->getSynonyms();
+    for (const std::string& s : syns) {
+        std::string synKey = StringUtils::toLower(s);
+        if (!synKey.empty()) {
+            auto& bucket = synonymGraph[synKey];
+            if (std::find(bucket.begin(), bucket.end(), w) == bucket.end()) {
+                bucket.push_back(w);
+            }
+        }
+    }
 }
 
 // TODO [TV2] Xây lại toàn bộ chỉ mục: clear englishIndex, vietnameseIndex, synonymGraph
 //            (KHÔNG xóa alias), rồi gọi indexSingleWord cho từng từ trong wordList.
 void DictionaryManager::rebuildIndices() {
-    // TODO [TV2]
+    englishIndex.clear();
+    vietnameseIndex.clear();
+    synonymGraph.clear();
+
+    for (Word* w : wordList) {
+        indexSingleWord(w);
+    }
 }
 
 // TODO [TV2] Hàm public: chỉ cần gọi rebuildIndices().
 void DictionaryManager::refreshIndices() {
-    // TODO [TV2]
+    rebuildIndices();
 }
 
 // TODO [TV2] Thêm 1 từ mới vào kho. DictionaryManager nhận quyền sở hữu con trỏ.
@@ -155,8 +289,17 @@ void DictionaryManager::refreshIndices() {
 //   4. Ngược lại: wordList.push_back(newWord); indexSingleWord(newWord); return true.
 // LƯU Ý: khi trả về false PHẢI delete newWord, vì bên gọi đã "giao" con trỏ cho hàm này.
 bool DictionaryManager::addWord(Word* newWord) {
-    (void)newWord;
-    return false; // TODO [TV2]
+    if (newWord == nullptr) {
+        return false;
+    }
+    std::string key = StringUtils::toLower(newWord->getEnglish());
+    if (key.empty() || englishIndex.find(key) != englishIndex.end()) {
+        delete newWord;
+        return false;
+    }
+    wordList.push_back(newWord);
+    indexSingleWord(newWord);
+    return true;
 }
 
 // TODO [TV2] Xóa từ theo tiếng Anh.
@@ -165,22 +308,51 @@ bool DictionaryManager::addWord(Word* newWord) {
 //       wordList.erase(std::remove(wordList.begin(), wordList.end(), target), wordList.end());
 //   delete target; rebuildIndices(); return true.
 bool DictionaryManager::removeWordByEnglish(const std::string& englishWord) {
-    (void)englishWord;
-    return false; // TODO [TV2]
+    std::string key = StringUtils::toLower(englishWord);
+    auto it = englishIndex.find(key);
+    if (it == englishIndex.end()) {
+        return false;
+    }
+    Word* target = it->second;
+    wordList.erase(std::remove(wordList.begin(), wordList.end(), target), wordList.end());
+    delete target;
+    rebuildIndices();
+    return true;
 }
 
 // TODO [TV2] Tra chính xác theo headword tiếng Anh (không ghi lịch sử).
 //   englishIndex.find(toLower(englishKey)) -> trả về Word* hoặc nullptr.
 Word* DictionaryManager::findExactEnglish(const std::string& englishKey) const {
-    (void)englishKey;
-    return nullptr; // TODO [TV2]
+    std::string key = StringUtils::toLower(englishKey);
+    if (key.empty()) {
+        return nullptr;
+    }
+    auto it = englishIndex.find(key);
+    if (it != englishIndex.end()) {
+        return it->second;
+    }
+    return nullptr;
 }
 
 // TODO [TV2] Giải alias: tìm toLower(query) trong aliasIndex; nếu không có thì tìm
 //   removeVietnameseTones(query) trong aliasNoToneIndex. Thấy -> findExactEnglish(headword); không -> nullptr.
 Word* DictionaryManager::resolveAlias(const std::string& query) const {
-    (void)query;
-    return nullptr; // TODO [TV2]
+    std::string lowerQ = StringUtils::toLower(query);
+    if (lowerQ.empty()) {
+        return nullptr;
+    }
+    auto it = aliasIndex.find(lowerQ);
+    if (it != aliasIndex.end()) {
+        return findExactEnglish(it->second);
+    }
+    std::string noToneQ = StringUtils::removeVietnameseTones(query);
+    if (!noToneQ.empty()) {
+        auto itNoTone = aliasNoToneIndex.find(noToneQ);
+        if (itNoTone != aliasNoToneIndex.end()) {
+            return findExactEnglish(itNoTone->second);
+        }
+    }
+    return nullptr;
 }
 
 // TODO [TV2] Tra Anh -> Việt chính xác.
@@ -189,8 +361,15 @@ Word* DictionaryManager::resolveAlias(const std::string& query) const {
 //     "[EN->VI] " + trim(key) + " => " + english + ": " + vietnamese
 //   Trả về found (có thể nullptr).
 Word* DictionaryManager::lookupEnglishExact(const std::string& englishKey) {
-    (void)englishKey;
-    return nullptr; // TODO [TV2]
+    Word* found = findExactEnglish(englishKey);
+    if (found == nullptr) {
+        found = resolveAlias(englishKey);
+    }
+    if (found != nullptr) {
+        recordLookupHistory("[EN->VI] " + StringUtils::trim(englishKey) +
+                            " => " + found->getEnglish() + ": " + found->getVietnamese());
+    }
+    return found;
 }
 
 // TODO [TV2] Tra Việt -> Anh chính xác.
@@ -199,8 +378,30 @@ Word* DictionaryManager::lookupEnglishExact(const std::string& englishKey) {
 // Tìm thấy -> ghi lịch sử "[VI->EN] " + trim(key) + " => " + english. Trả về Word* hoặc nullptr.
 // VÍ DỤ: "mèo", "meo", "con mèo" đều trả về "cat".
 Word* DictionaryManager::lookupVietnameseExact(const std::string& vietnameseKey) {
-    (void)vietnameseKey;
-    return nullptr; // TODO [TV2]
+    std::string lowerK = StringUtils::toLower(vietnameseKey);
+    if (lowerK.empty()) {
+        return nullptr;
+    }
+
+    Word* found = nullptr;
+    auto it = vietnameseIndex.find(lowerK);
+    if (it != vietnameseIndex.end()) {
+        found = it->second.first;
+    } else {
+        std::string noToneK = StringUtils::removeVietnameseTones(vietnameseKey);
+        auto itNoTone = vietnameseIndex.find(noToneK);
+        if (itNoTone != vietnameseIndex.end()) {
+            found = itNoTone->second.first;
+        } else {
+            found = resolveAlias(vietnameseKey);
+        }
+    }
+
+    if (found != nullptr) {
+        recordLookupHistory("[VI->EN] " + StringUtils::trim(vietnameseKey) +
+                            " => " + found->getEnglish());
+    }
+    return found;
 }
 
 // TODO [TV2] Tìm kiếm linh hoạt theo tiếng Anh, tối đa 25 kết quả, KHÔNG trùng lặp.
@@ -214,8 +415,59 @@ Word* DictionaryManager::lookupVietnameseExact(const std::string& vietnameseKey)
 //   Mỗi tầng kiểm tra trùng bằng std::find(results...). Dừng ngay khi đủ 25.
 //   Có kết quả -> ghi lịch sử: "[EN Search] \"" + query + "\" (" + số kết quả + " kết quả / results)".
 std::vector<Word*> DictionaryManager::searchEnglish(const std::string& query) {
-    (void)query;
-    return {}; // TODO [TV2]
+    std::vector<Word*> results;
+    std::string q = StringUtils::toLower(query);
+    if (q.empty()) {
+        return results;
+    }
+
+    auto addResult = [&results](Word* w) {
+        if (w != nullptr && results.size() < 25 &&
+            std::find(results.begin(), results.end(), w) == results.end()) {
+            results.push_back(w);
+        }
+    };
+
+    Word* exact = findExactEnglish(q);
+    if (exact != nullptr) {
+        addResult(exact);
+    } else {
+        addResult(resolveAlias(query));
+    }
+
+    for (auto it = englishIndex.lower_bound(q); it != englishIndex.end() && results.size() < 25; ++it) {
+        if (it->first.rfind(q, 0) != 0) {
+            break;
+        }
+        addResult(it->second);
+    }
+
+    for (Word* w : wordList) {
+        if (results.size() >= 25) {
+            break;
+        }
+        if (StringUtils::matchesWordOrPrefix(w->getEnglish(), q)) {
+            addResult(w);
+        }
+    }
+
+    if (q.size() >= 3) {
+        for (Word* w : wordList) {
+            if (results.size() >= 25) {
+                break;
+            }
+            std::string enLower = StringUtils::toLower(w->getEnglish());
+            if (enLower.find(q) != std::string::npos) {
+                addResult(w);
+            }
+        }
+    }
+
+    if (!results.empty()) {
+        recordLookupHistory("[EN Search] \"" + query + "\" (" +
+                            std::to_string(results.size()) + " kết quả / results)");
+    }
+    return results;
 }
 
 // TODO [TV2] Tìm kiếm linh hoạt theo tiếng Việt, tối đa 25 kết quả, không trùng.
@@ -227,14 +479,79 @@ std::vector<Word*> DictionaryManager::searchEnglish(const std::string& query) {
 //   4. q.size() >= 3: removeVietnameseTones(vietnamese).find(qNoTone) != npos
 //   Có kết quả -> ghi lịch sử "[VI Search] \"" + query + "\" (N kết quả / results)".
 std::vector<Word*> DictionaryManager::searchVietnamese(const std::string& query) {
-    (void)query;
-    return {}; // TODO [TV2]
+    std::vector<Word*> results;
+    std::string q = StringUtils::toLower(query);
+    if (q.empty()) {
+        return results;
+    }
+    std::string qNoTone = StringUtils::removeVietnameseTones(query);
+
+    auto addResult = [&results](Word* w) {
+        if (w != nullptr && results.size() < 25 &&
+            std::find(results.begin(), results.end(), w) == results.end()) {
+            results.push_back(w);
+        }
+    };
+
+    auto it = vietnameseIndex.find(q);
+    if (it != vietnameseIndex.end()) {
+        addResult(it->second.first);
+    } else {
+        auto itNoTone = vietnameseIndex.find(qNoTone);
+        if (itNoTone != vietnameseIndex.end()) {
+            addResult(itNoTone->second.first);
+        }
+    }
+    addResult(resolveAlias(query));
+
+    for (Word* w : wordList) {
+        if (results.size() >= 25) {
+            break;
+        }
+        if (StringUtils::matchesWordOrPrefix(w->getVietnamese(), q)) {
+            addResult(w);
+        }
+    }
+
+    for (Word* w : wordList) {
+        if (results.size() >= 25) {
+            break;
+        }
+        if (StringUtils::matchesWordOrPrefix(StringUtils::removeVietnameseTones(w->getVietnamese()), qNoTone)) {
+            addResult(w);
+        }
+    }
+
+    if (q.size() >= 3) {
+        for (Word* w : wordList) {
+            if (results.size() >= 25) {
+                break;
+            }
+            std::string viNoTone = StringUtils::removeVietnameseTones(w->getVietnamese());
+            if (viNoTone.find(qNoTone) != std::string::npos) {
+                addResult(w);
+            }
+        }
+    }
+
+    if (!results.empty()) {
+        recordLookupHistory("[VI Search] \"" + query + "\" (" +
+                            std::to_string(results.size()) + " kết quả / results)");
+    }
+    return results;
 }
 
 // TODO [TV2] Tìm các từ có synonym = synonymQuery: tra synonymGraph[toLower(query)], trả bản sao vector.
 std::vector<Word*> DictionaryManager::searchBySynonym(const std::string& synonymQuery) const {
-    (void)synonymQuery;
-    return {}; // TODO [TV2]
+    std::string key = StringUtils::toLower(synonymQuery);
+    if (key.empty()) {
+        return {};
+    }
+    auto it = synonymGraph.find(key);
+    if (it != synonymGraph.end()) {
+        return it->second;
+    }
+    return {};
 }
 
 // TODO [TV2] Liên kết 2 từ đồng nghĩa (BR #3).
@@ -245,8 +562,27 @@ std::vector<Word*> DictionaryManager::searchBySynonym(const std::string& synonym
 //   4. Nếu wordB CŨNG tồn tại trong từ điển -> B->addSynonym(A->getEnglish())  (liên kết 2 chiều).
 //   5. rebuildIndices(); return true.
 bool DictionaryManager::linkSynonyms(const std::string& wordA, const std::string& wordB) {
-    (void)wordA; (void)wordB;
-    return false; // TODO [TV2]
+    std::string keyA = StringUtils::toLower(wordA);
+    std::string keyB = StringUtils::toLower(wordB);
+    if (keyA.empty() || keyB.empty() || keyA == keyB) {
+        return false;
+    }
+
+    auto itA = englishIndex.find(keyA);
+    if (itA == englishIndex.end()) {
+        return false;
+    }
+
+    Word* ptrA = itA->second;
+    ptrA->addSynonym(StringUtils::trim(wordB));
+
+    auto itB = englishIndex.find(keyB);
+    if (itB != englishIndex.end()) {
+        itB->second->addSynonym(ptrA->getEnglish());
+    }
+
+    rebuildIndices();
+    return true;
 }
 
 // TODO [TV2] Ghi nhớ alias (cách người dùng đã gõ) -> headword tiếng Anh.
@@ -254,67 +590,110 @@ bool DictionaryManager::linkSynonyms(const std::string& wordA, const std::string
 //   headword phải tồn tại trong englishIndex -> nếu không: false.
 //   aliasIndex[aliasKey] = trim(headword); aliasNoToneIndex[removeVietnameseTones(alias)] = trim(headword); true.
 bool DictionaryManager::addAlias(const std::string& alias, const std::string& englishHeadword) {
-    (void)alias; (void)englishHeadword;
-    return false; // TODO [TV2]
+    std::string aliasKey = StringUtils::toLower(alias);
+    std::string targetKey = StringUtils::toLower(englishHeadword);
+    if (aliasKey.empty() || targetKey.empty() || aliasKey == targetKey) {
+        return false;
+    }
+    if (englishIndex.find(targetKey) == englishIndex.end()) {
+        return false;
+    }
+
+    std::string trimmedHeadword = StringUtils::trim(englishHeadword);
+    aliasIndex[aliasKey] = trimmedHeadword;
+    std::string noToneAlias = StringUtils::removeVietnameseTones(alias);
+    if (!noToneAlias.empty()) {
+        aliasNoToneIndex[noToneAlias] = trimmedHeadword;
+    }
+    return true;
 }
 
 // TODO [TV2] Trả về tham chiếu const tới aliasIndex.
 const std::map<std::string, std::string>& DictionaryManager::getAliases() const {
-    static const std::map<std::string, std::string> kEmpty;
-    return kEmpty; // TODO [TV2]: return aliasIndex;
+    return aliasIndex;
 }
 
 // TODO [TV2] Trả về tham chiếu const tới wordList.
 const std::vector<Word*>& DictionaryManager::getAllWords() const {
-    static const std::vector<Word*> kEmpty;
-    return kEmpty; // TODO [TV2]: return wordList;
+    return wordList;
 }
 
 // TODO [TV2] Lọc theo loại từ: so sánh toLower(w->getCategoryCode()) == toLower(categoryCode).
 //   categoryCode là "GENERAL" | "TECHNICAL" | "IDIOM".
 std::vector<Word*> DictionaryManager::getWordsByCategory(const std::string& categoryCode) const {
-    (void)categoryCode;
-    return {}; // TODO [TV2]
+    std::vector<Word*> results;
+    std::string targetCat = StringUtils::toLower(categoryCode);
+    for (Word* w : wordList) {
+        if (w != nullptr && StringUtils::toLower(w->getCategoryCode()) == targetCat) {
+            results.push_back(w);
+        }
+    }
+    return results;
 }
 
 // TODO [TV2] Lọc các từ có getLeitnerBox() == boxNumber.
 std::vector<Word*> DictionaryManager::getWordsByLeitnerBox(int boxNumber) const {
-    (void)boxNumber;
-    return {}; // TODO [TV2]
+    std::vector<Word*> results;
+    for (Word* w : wordList) {
+        if (w != nullptr && w->getLeitnerBox() == boxNumber) {
+            results.push_back(w);
+        }
+    }
+    return results;
 }
 
 // TODO [TV2] Lọc các từ có getSource() == source.
 std::vector<Word*> DictionaryManager::getWordsBySource(WordSource source) const {
-    (void)source;
-    return {}; // TODO [TV2]
+    std::vector<Word*> results;
+    for (Word* w : wordList) {
+        if (w != nullptr && w->getSource() == source) {
+            results.push_back(w);
+        }
+    }
+    return results;
 }
 
 // TODO [TV2] Đếm số từ có getSource() == source (gợi ý: std::count_if).
 size_t DictionaryManager::countBySource(WordSource source) const {
-    (void)source;
-    return 0; // TODO [TV2]
+    return static_cast<size_t>(std::count_if(
+        wordList.begin(), wordList.end(),
+        [source](const Word* w) {
+            return w != nullptr && w->getSource() == source;
+        }
+    ));
 }
 
 // TODO [TV2] Đẩy (push) 1 dòng mô tả lần tra cứu vào stack lookupHistory.
 void DictionaryManager::recordLookupHistory(const std::string& queryDisplay) {
-    (void)queryDisplay;
-    // TODO [TV2]
+    if (!queryDisplay.empty()) {
+        lookupHistory.push(queryDisplay);
+    }
 }
 
 // TODO [TV2] Lấy tối đa maxCount mục MỚI NHẤT (mới nhất đứng đầu).
 // GỢI Ý: hàm là const nên KHÔNG được pop trực tiếp lookupHistory ->
 //        copy sang std::stack tạm, rồi top()/pop() cho tới khi rỗng hoặc đủ maxCount.
 std::vector<std::string> DictionaryManager::getRecentLookupHistory(size_t maxCount) const {
-    (void)maxCount;
-    return {}; // TODO [TV2]
+    std::vector<std::string> results;
+    if (maxCount == 0) {
+        return results;
+    }
+    std::stack<std::string> temp = lookupHistory;
+    while (!temp.empty() && results.size() < maxCount) {
+        results.push_back(temp.top());
+        temp.pop();
+    }
+    return results;
 }
 
 // TODO [TV2] Xóa toàn bộ lịch sử (pop cho tới khi empty()).
 void DictionaryManager::clearLookupHistory() {
-    // TODO [TV2]
+    while (!lookupHistory.empty()) {
+        lookupHistory.pop();
+    }
 }
 
 // TODO [TV2] Trả về số từ trong wordList.
 size_t DictionaryManager::getTotalWordCount() const {
-    return 0; // TODO [TV2]
+    return wordList.size();
 }
