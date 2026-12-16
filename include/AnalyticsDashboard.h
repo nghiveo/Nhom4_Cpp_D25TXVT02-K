@@ -13,20 +13,15 @@
 #include <string>
 
 class AnalyticsDashboard {
-    // ========================================================================
-    // TODO [TV4] (1) THUỘC TÍNH trong vùng  private:
-    //   | dictionary | const DictionaryManager& | Tham chiếu CHỈ ĐỌC tới kho từ (dashboard không sửa dữ liệu)
-    //
-    // TODO [TV4] (2) CONSTRUCTOR / DESTRUCTOR trong vùng  public:  - ĐÚNG CHỮ KÝ
-    //   (TV6 tạo: AnalyticsDashboard dashboard(dictionary);)
-    //     explicit AnalyticsDashboard(const DictionaryManager& dict);
-    //     ~AnalyticsDashboard();
-    // ========================================================================
-
 private:
+    const DictionaryManager& dictionary;
+
     std::string buildProgressBar(int count, int total, int barWidth = 25) const;
 
 public:
+    explicit AnalyticsDashboard(const DictionaryManager& dict);
+    ~AnalyticsDashboard();
+
     double computeOverallAccuracy() const;
     int computeTotalAttempts() const;
     int computeTotalCorrect() const;
